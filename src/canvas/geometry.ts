@@ -47,9 +47,70 @@ export interface Inset {
   readonly bottom: number
 }
 
+/** The space a chart is fitted to: clear of the breadcrumb above and the toolbars below. */
+export const EDITOR_INSET: Inset = { x: 32, top: 72, bottom: 84 }
+/** An embed has no breadcrumb. */
+export const EMBED_INSET: Inset = { ...EDITOR_INSET, top: 32 }
+
+/** How far readers can zoom. A chart that opens smaller lowers the minimum to match. */
+export const ZOOM = { min: 0.1, max: 2.5 } as const
+/** Small machines grow up to this zoom. */
+export const MAX_FIT = 1.5
+
+/** What `inset` leaves of `area`, at least 1px each way. */
+export const roomIn = (area: Size, inset: Inset): Size => ({
+  width: Math.max(1, area.width - 2 * inset.x),
+  height: Math.max(1, area.height - inset.top - inset.bottom)
+})
+
 /** The zoom that fits a `chart`-sized layout in `area` inside `inset`, capped at `max`. */
-export const fitScale = (chart: Size, area: Size, inset: Inset, max: number) =>
-  Math.min(max, (area.width - 2 * inset.x) / chart.width, (area.height - inset.top - inset.bottom) / chart.height)
+export function fitScale(chart: Size, area: Size, inset: Inset, max: number) {
+  const room = roomIn(area, inset)
+  return Math.min(max, room.width / chart.width, room.height / chart.height)
+}
+
+/** How large an embed opens: "fit" for the whole chart, a zoom, or undefined to favour readable labels. */
+export type ChartSize = "fit" | number | undefined
+
+/** The `size` attribute: `fit`, `0.8` or `80%`. Anything else is the default. */
+export function parseSize(raw: string | undefined): ChartSize {
+  // A page's script can set the property to a number.
+  const text = String(raw ?? "").trim()
+  if (text === "fit") return "fit"
+  const zoom = Number.parseFloat(text) / (text.endsWith("%") ? 100 : 1)
+  return zoom > 0 ? Math.min(ZOOM.max, Math.max(ZOOM.min, zoom)) : undefined
+}
+
+/** The zoom that keeps event labels readable. */
+const READABLE = 0.6
+/** The share of the chart's area that has to show at READABLE for the rest to overflow. */
+const MOST = 0.6
+
+/** The zoom an embed opens at. By default it holds READABLE while most of the chart shows there. */
+export function openingZoom(chart: Size, area: Size, inset: Inset, max: number, size: ChartSize): number {
+  if (size !== undefined && size !== "fit") return size
+  const fit = fitScale(chart, area, inset, max)
+  if (size === "fit" || fit >= READABLE) return fit
+  const room = roomIn(area, inset)
+  const across = Math.min(1, room.width / (chart.width * READABLE))
+  const down = Math.min(1, room.height / (chart.height * READABLE))
+  return across * down >= MOST ? READABLE : Math.max(ZOOM.min, fit)
+}
+
+/** Where a chart sits at `zoom`: centred where it fits, from its start where it overflows. */
+export function openingView(
+  chart: Size & { readonly x: number; readonly y: number },
+  area: Size,
+  inset: Inset,
+  zoom: number
+) {
+  const room = roomIn(area, inset)
+  return {
+    x: inset.x + Math.max(0, (room.width - chart.width * zoom) / 2) - chart.x * zoom,
+    y: inset.top + Math.max(0, (room.height - chart.height * zoom) / 2) - chart.y * zoom,
+    zoom
+  }
+}
 
 /**
  * The direction that shows the chart larger in `area`: a long chain reads better top to bottom in a wide column, and

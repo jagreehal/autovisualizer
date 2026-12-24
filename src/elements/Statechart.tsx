@@ -13,7 +13,8 @@ import { Effect, ManagedRuntime, Schema } from "effect"
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { COMPACT_FIT, Canvas } from "@/canvas/Canvas"
+import { Canvas } from "@/canvas/Canvas"
+import { EMBED_INSET, openingZoom, parseSize } from "@/canvas/geometry"
 import { layout } from "@/canvas/layout"
 import { diffGraphs } from "@/canvas/diff"
 import { colorsByState, countsByEdge, takenEdges } from "@/canvas/overlay"
@@ -26,6 +27,7 @@ import { codeFromDefinition } from "@/machine/definition"
 import { narrateStep, narrationStep } from "./narration"
 
 import type { Simulation } from "@/canvas/Canvas"
+import type { ChartSize, Size } from "@/canvas/geometry"
 import type { MachineGraph } from "@/machine/graph"
 import type { SimView } from "@/machine/simulate"
 
@@ -120,6 +122,12 @@ interface StatechartProps {
   /** right, down, or auto (the default): whichever shows the chart larger in its space. */
   direction?: "auto" | "right" | "down"
   /**
+   * The zoom the chart opens at: `fit` shows the whole chart, and `0.8` or `80%` sets the zoom, from 0.1 to 2.5. By
+   * default a large chart opens at 60%, to keep its labels readable, when at least 60% of its area shows there, and
+   * whole when less does. Readers pan to the rest.
+   */
+  size?: string
+  /**
    * The machine before a change, as a MachineJSON definition, or `#id` of the element holding one. The chart shows
    * the change: added states and transitions in green, removed ones in red and dashed, and anything the change left
    * unreachable flagged.
@@ -140,13 +148,11 @@ const PAUSE_MS = 400
 // The height the chart fits itself to when the page sets none: tall enough to read, short enough to scroll past.
 const MIN_HEIGHT = 240
 const MAX_HEIGHT = 720
-const { padding } = COMPACT_FIT
 
-/** The canvas height that shows a `chart`-sized chart at full width (never above 100%), in a `width`-wide element. */
-function fitHeight(chart: { readonly width: number; readonly height: number }, width: number) {
-  const inset = (side: string) => Number.parseFloat(side)
-  const scale = Math.min(1, (width - 2 * inset(padding.x)) / chart.width)
-  return chart.height * scale + inset(padding.top) + inset(padding.bottom)
+/** The canvas height that shows `chart` at the zoom it opens at (fitted, never above 100%), in a `width`-wide element. */
+function fitHeight(chart: Size, width: number, size: ChartSize) {
+  const zoom = openingZoom(chart, { width, height: MAX_HEIGHT }, EMBED_INSET, 1, size)
+  return chart.height * zoom + EMBED_INSET.top + EMBED_INSET.bottom
 }
 // One empty walkthrough for every chart without one: a fresh `[]` per render would re-run the load.
 const NO_STEPS: Array<WalkthroughStep> = []
@@ -272,6 +278,7 @@ export default function Statechart({
   autoplay = false,
   counts = NO_COUNTS,
   direction = "auto",
+  size,
   base,
   colors = NO_COLORS,
   caption,
@@ -311,8 +318,9 @@ export default function Statechart({
   const [properties, setProperties] = useState("")
   const anchor = useRef<HTMLDivElement>(null)
   const canvasBox = useRef<HTMLDivElement>(null)
-  const [chartSize, setChartSize] = useState<{ readonly width: number; readonly height: number }>()
+  const [chartSize, setChartSize] = useState<Size>()
   const [width, setWidth] = useState(0)
+  const opensAt = parseSize(size)
   // replay() runs in the same tick the graph loads, before its state is visible: read the graph from here.
   const graphRef = useRef<MachineGraph | undefined>(undefined)
 
@@ -590,9 +598,9 @@ export default function Statechart({
     if (element === null || chartSize === undefined || width === 0 || anchor.current === null) return
     // The walkthrough bar and anything else under the canvas.
     const below = anchor.current.clientHeight - (canvasBox.current?.clientHeight ?? 0)
-    const canvas = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, fitHeight(chartSize, width)))
+    const canvas = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, fitHeight(chartSize, width, opensAt)))
     element.style.setProperty("--autoviz-fit", `${Math.round(canvas + below)}px`)
-  }, [chartSize, width, walkthrough.length, caption])
+  }, [chartSize, width, opensAt, walkthrough.length, caption])
 
   // Apart from `error`, so each new base clears only its own.
   const [baseError, setBaseError] = useState<string | undefined>()
@@ -650,6 +658,7 @@ export default function Statechart({
               compact
               initialDirection={direction === "down" ? "DOWN" : direction === "right" ? "RIGHT" : "AUTO"}
               fitArea={fitArea}
+              size={opensAt}
               counts={edgeCounts}
               taken={taken}
               onLayout={setChartSize}

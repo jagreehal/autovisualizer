@@ -40,14 +40,15 @@ import { cn } from "@/lib/utils"
 
 import { figureOf, outlinePath, tagColor } from "./figure"
 import { finalTone } from "./final-tone"
-import { roomier } from "./geometry"
+import { EmbedView, fullscreenTarget } from "./EmbedView"
+import { EDITOR_INSET, EMBED_INSET, MAX_FIT, ZOOM, roomier } from "./geometry"
 import { SIZE, descriptionLines, layout } from "./layout"
 
 import type { Change } from "./diff"
 import type { Figure } from "./figure"
 import type { FinalTone } from "./final-tone"
 
-import type { Size } from "./geometry"
+import type { ChartSize, Inset, Size } from "./geometry"
 import type { Direction, Laidout, Point, StateFlowNode, TransitionFlowEdge } from "./layout"
 import type { MachineGraph, StateGraphEdge } from "@/machine/graph"
 import type { EdgeProps, NodeProps } from "@xyflow/react"
@@ -534,22 +535,19 @@ const chrome = "flex items-center rounded-lg border bg-background/95 shadow-sm b
 const iconButton =
   "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-[0.97]"
 
-// Fill the view, but never under the floating chrome: the breadcrumb above, the toolbars below.
-// Small machines grow up to 150%.
-const FIT = { padding: { top: "72px", bottom: "84px", x: "32px" }, maxZoom: 1.5 } as const
-// Compact has no breadcrumb above.
-export const COMPACT_FIT = { ...FIT, padding: { ...FIT.padding, top: "32px" } } as const
-const useFit = () => (use(CanvasContext).compact ? COMPACT_FIT : FIT)
+const fitOptions = ({ x, top, bottom }: Inset) =>
+  ({ padding: { x: `${x}px`, top: `${top}px`, bottom: `${bottom}px` }, maxZoom: MAX_FIT }) as const
+const FIT = fitOptions(EDITOR_INSET)
+const EMBED_FIT = fitOptions(EMBED_INSET)
 
 /** Refit when the canvas changes size: a column shown, hidden or dragged. */
 function FitOnResize() {
   const flow = useReactFlow()
-  const fit = useFit()
   const width = useStore((store) => store.width)
   const height = useStore((store) => store.height)
   useEffect(() => {
-    void flow.fitView(fit)
-  }, [flow, fit, width, height])
+    void flow.fitView(FIT)
+  }, [flow, width, height])
   return null
 }
 
@@ -560,7 +558,7 @@ interface ZoomControlsProps {
 
 function ZoomControls({ locked, onLock }: ZoomControlsProps) {
   const flow = useReactFlow()
-  const fit = useFit()
+  const fit = use(CanvasContext).compact ? EMBED_FIT : FIT
   const zoom = useStore((store) => store.transform[2])
   return (
     <div className={cn(chrome, "gap-0.5 p-1")}>
@@ -592,13 +590,7 @@ function ZoomControls({ locked, onLock }: ZoomControlsProps) {
   )
 }
 
-/** The <auto-visualizer> element, step controls included: the shadow root's host sits inside it. */
-function fullscreenTarget(button: HTMLElement) {
-  const root = button.getRootNode()
-  return root instanceof ShadowRoot ? root.host.parentElement : button.closest(".react-flow")
-}
-
-/** Shows the embed full screen. FitOnResize refits the chart when the element grows or shrinks back. */
+/** Shows the embed full screen. EmbedView refits the chart when the element grows or shrinks back. */
 function FullscreenToggle() {
   const button = useRef<HTMLButtonElement>(null)
   const [full, setFull] = useState(false)
@@ -728,6 +720,8 @@ export interface CanvasProps {
   readonly changes?: ReadonlyMap<string, Change>
   /** A CSS colour for each state the page coloured, by state id. */
   readonly colors?: ReadonlyMap<string, string>
+  /** For embeds: how large the chart opens. */
+  readonly size?: ChartSize
   /** The laid-out chart's size, each time it is laid out. */
   readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void
 }
@@ -751,7 +745,8 @@ export function Canvas({
   changes = NO_CHANGES,
   colors = NO_COLORS,
   onLayout,
-  fitArea
+  fitArea,
+  size
 }: CanvasProps) {
   // Undefined until AUTO has picked one.
   const [direction, setDirection] = useState<Direction | undefined>(
@@ -770,7 +765,7 @@ export function Canvas({
   useEffect(() => {
     if (direction !== undefined) return
     let cancelled = false
-    const size = (laid: Laidout): Size => ({ width: laid.nodes[0]?.width ?? 1, height: laid.nodes[0]?.height ?? 1 })
+    const sizeOf = (laid: Laidout): Size => ({ width: laid.nodes[0]?.width ?? 1, height: laid.nodes[0]?.height ?? 1 })
     void Promise.all([
       layout(graph, "RIGHT", !compact, counts, changes),
       layout(graph, "DOWN", !compact, counts, changes)
@@ -778,14 +773,10 @@ export function Canvas({
       ([right, down]) => {
         if (cancelled) return
         const area = fitArea?.()
-        const fit = compact ? COMPACT_FIT : FIT
-        const inset = {
-          x: Number.parseFloat(fit.padding.x),
-          top: Number.parseFloat(fit.padding.top),
-          bottom: Number.parseFloat(fit.padding.bottom)
-        }
         setDirection(
-          area === undefined || area.width === 0 ? "RIGHT" : roomier(size(right), size(down), area, inset, fit.maxZoom)
+          area === undefined || area.width === 0
+            ? "RIGHT"
+            : roomier(sizeOf(right), sizeOf(down), area, compact ? EMBED_INSET : EDITOR_INSET, MAX_FIT)
         )
       },
       (cause: unknown) => !cancelled && failed(cause)
@@ -820,6 +811,7 @@ export function Canvas({
       </p>
     )
   if (laidout === undefined) return <div className="h-full bg-sc-canvas" />
+  const [root] = laidout.nodes
   return (
     <CanvasContext value={{ ...simulation, tool, selected, compact, counts, taken, changes, colors }}>
       <ArrowMarkers />
@@ -829,10 +821,11 @@ export function Canvas({
         edges={[...laidout.edges]}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={compact ? COMPACT_FIT : FIT}
-        minZoom={0.1}
-        maxZoom={2.5}
+        // EmbedView places an embed's chart.
+        fitView={!compact}
+        fitViewOptions={FIT}
+        minZoom={ZOOM.min}
+        maxZoom={ZOOM.max}
         nodesConnectable={false}
         nodesDraggable={false}
         elementsSelectable={false}
@@ -852,7 +845,7 @@ export function Canvas({
         data-compact={compact || undefined}
       >
         <Background variant={BackgroundVariant.Lines} gap={24} lineWidth={1} />
-        <FitOnResize />
+        {compact ? root && <EmbedView root={root} size={size} active={simulation.active} /> : <FitOnResize />}
         {!compact && (
           <Panel position="top-left" className="!m-3">
             <nav aria-label="Breadcrumb" className={cn(chrome, "h-9 gap-1 px-3 text-sm")}>
