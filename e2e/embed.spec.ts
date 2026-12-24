@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 
 import { expect, test } from "./fixtures"
 
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 
 /**
  * A docs page on another origin: the same server under 127.0.0.1 instead of localhost. It must be
@@ -28,6 +28,18 @@ async function docsPage(page: Page, baseURL: string | undefined, body: string, h
     },
     [body, head, `${baseURL}/embed/embed.js`] as const
   )
+}
+
+/** The zoom a chart is drawn at. */
+const zoomOf = (chart: Locator) =>
+  chart.locator(".react-flow__viewport").evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a)
+
+/** Whether a state's box is within the sides of its chart. */
+async function shows(chart: Locator, state: string) {
+  const canvas = await chart.locator(".react-flow").boundingBox()
+  const box = await chart.getByRole("group", { name: state, exact: true }).boundingBox()
+  if (canvas === null || box === null) throw new Error(`${state} has no box`)
+  return box.x >= canvas.x && box.x + box.width <= canvas.x + canvas.width
 }
 
 const TOGGLE = `import { createMachine } from "xstate"
@@ -233,6 +245,22 @@ export const counter = createMachine({
 
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+
+    test("a tap pans to the state it enters, at the chart's size", async ({ page, baseURL }) => {
+      await docsPage(
+        page,
+        baseURL,
+        `<auto-visualizer id="phone" size="0.8" direction="right" definition='${JSON.stringify(RAILWAY)}'></auto-visualizer>`,
+        `<meta name="viewport" content="width=device-width, initial-scale=1">`
+      )
+      const chart = page.locator("#phone")
+      await expect.poll(() => zoomOf(chart)).toBeCloseTo(0.8)
+      for (const state of ["fetchRate", "getBalance", "convert"]) {
+        await chart.getByRole("button", { name: "ok" }).and(chart.locator(":enabled")).tap()
+        await expect.poll(() => shows(chart, state), state).toBe(true)
+      }
+      expect(await zoomOf(chart)).toBeCloseTo(0.8)
+    })
 
     test("a pinch zooms the chart, a swipe scrolls the page, a tap sends an event", async ({ page, baseURL }) => {
       await docsPage(
@@ -447,6 +475,92 @@ test.describe("<auto-visualizer> layout, links and export", () => {
     const last = await chart.getByRole("group", { name: "confirm", exact: true }).boundingBox()
     if (first === null || last === null) throw new Error("the states have no box")
     expect(last.y - first.y).toBeGreaterThan(Math.abs(last.x - first.x))
+  })
+
+  test("size picks between the whole chart, a fixed zoom and readable labels", async ({ page, baseURL }) => {
+    const walkthrough = JSON.stringify(Array.from({ length: 6 }, () => ({ event: "ok" })))
+    const chart = (id: string, width: number, size: string) =>
+      `<div style="width: ${width}px"><auto-visualizer id="${id}" direction="right" ${size}
+         definition='${JSON.stringify(RAILWAY)}' walkthrough='${walkthrough}'></auto-visualizer></div>`
+    await docsPage(
+      page,
+      baseURL,
+      chart("default", 1100, "") + chart("fit", 200, 'size="fit"') + chart("fixed", 700, 'size="0.8"')
+    )
+    await expect.poll(() => zoomOf(page.locator("#default"))).toBeCloseTo(0.6)
+
+    const fit = page.locator("#fit")
+    await fit.scrollIntoViewIfNeeded()
+    await expect.poll(() => zoomOf(fit)).toBeLessThan(0.1)
+    await expect.poll(() => shows(fit, "validate")).toBe(true)
+    await expect.poll(() => shows(fit, "confirm")).toBe(true)
+
+    const fixed = page.locator("#fixed")
+    await fixed.scrollIntoViewIfNeeded()
+    await expect.poll(() => zoomOf(fixed)).toBeCloseTo(0.8)
+    await expect.poll(() => shows(fixed, "validate")).toBe(true)
+    expect(await shows(fixed, "confirm")).toBe(false)
+
+    // Full screen shows the whole chart, and leaving it returns to the size.
+    await fixed.getByRole("button", { name: "Full screen", exact: true }).click()
+    await expect.poll(() => shows(fixed, "confirm")).toBe(true)
+    await fixed.getByRole("button", { name: "Exit full screen" }).click()
+    await expect.poll(() => zoomOf(fixed)).toBeCloseTo(0.8)
+
+    // A step pans to the state it enters, at the same zoom.
+    const next = fixed.getByRole("button", { name: "Next step" })
+    for (let i = 0; i < 5; i++) await next.click()
+    await expect.poll(() => shows(fixed, "confirm")).toBe(true)
+    expect(await zoomOf(fixed)).toBeCloseTo(0.8)
+
+    await fixed.evaluate((element) => element.setAttribute("size", "fit"))
+    await expect.poll(() => shows(fixed, "validate")).toBe(true)
+    await expect.poll(() => shows(fixed, "confirm")).toBe(true)
+  })
+
+  test("follows the region that moved", async ({ page, baseURL }) => {
+    const steps = ["one", "two", "three", "four", "five", "six"]
+    const regions = {
+      id: "regions",
+      type: "parallel",
+      states: {
+        still: { initial: "waiting", states: { waiting: {} } },
+        moving: {
+          initial: "one",
+          states: Object.fromEntries(
+            steps.map((step, i) => [step, steps[i + 1] ? { on: { NEXT: { target: steps[i + 1] } } } : {}])
+          )
+        }
+      }
+    }
+    await docsPage(
+      page,
+      baseURL,
+      `<div style="width: 600px"><auto-visualizer id="regions" direction="right" size="0.8" style="height: 500px"
+         definition='${JSON.stringify(regions)}'
+         walkthrough='${JSON.stringify(steps.slice(1).map(() => ({ event: "NEXT" })))}'></auto-visualizer></div>`
+    )
+    const chart = page.locator("#regions")
+    for (const step of steps.slice(1)) {
+      await chart.getByRole("button", { name: "Next step" }).click()
+      await expect(chart.getByRole("group", { name: step, exact: true })).toHaveAttribute("aria-current", "true")
+      await expect.poll(() => shows(chart, step), step).toBe(true)
+    }
+  })
+
+  test("fits below one percent, and the fit button keeps to it", async ({ page, baseURL }) => {
+    // 118px leaves the chart 2px between the toolbars.
+    await docsPage(
+      page,
+      baseURL,
+      `<auto-visualizer id="tiny" size="fit" direction="down" style="height: 118px" definition='${JSON.stringify(RAILWAY)}'></auto-visualizer>`
+    )
+    const chart = page.locator("#tiny")
+    await expect.poll(() => zoomOf(chart)).toBeLessThan(0.01)
+    await chart.getByRole("button", { name: "Fit to screen" }).click()
+    // Past the button's 250ms animation.
+    await page.waitForTimeout(400)
+    expect(await zoomOf(chart)).toBeLessThan(0.01)
   })
 
   test("gives every event its own space: no pill covers another pill or a state", async ({ page, baseURL }) => {

@@ -55,6 +55,7 @@ The code may import `xstate`, `@xstate/effect` and `effect`. When it creates sev
 - The top-right button shows the chart full screen. In an iframe, add `allow="fullscreen"` to the iframe to show the button.
 - `embed.js` carries its stylesheet and fonts. A page with a strict Content Security Policy needs `script-src` for the embed's origin and `style-src 'unsafe-inline'`.
 - `direction` is `auto`, `right` or `down`. `auto` lays the chart out both ways and keeps the one that shows it larger.
+- `size="fit"` shows the whole chart: pick it for an overview. `size="0.8"` or `size="80%"` sets the zoom the chart opens at: pick it for readable labels. Leave `size` unset and a large chart opens at 60% when at least 60% of its area shows there, and whole when less does. Readers pan to the rest, and the chart pans to the state each event enters.
 - `base` is the machine before a change (MachineJSON or `#id`): the chart marks added transitions and states green, removed ones red and dashed.
 - `colors` gives states a CSS colour by key or id: `colors='{"payment":"purple"}'`. `caption` adds a line under the chart. A state's `description` shows under its name.
 - Theme from page CSS with `--autoviz-*` properties, such as `auto-visualizer { --autoviz-active: #e11d48 }`; scope dark values to `prefers-color-scheme: dark`.
