@@ -1,5 +1,11 @@
 # autovisualizer
 
+## 0.12.0
+
+### Minor Changes
+
+- 0348d54: Lines and the start arrow meet the outline of every shape. Arrows into the active state stop at its ring, on the canvas and in exported SVGs, and the ring and selection follow each shape at an even distance. Nested states have more room for bends and arrowheads.
+
 ## 0.11.0
 
 ### Minor Changes
