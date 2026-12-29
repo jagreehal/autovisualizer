@@ -3,9 +3,9 @@
  * request, an issue. Several frames make it an animation that steps through them with CSS alone.
  * Pure and deterministic: the same chart and frames always give the same bytes.
  */
-import { figureOf, outlinePath, tagColor } from "./figure"
+import { RING, figureOf, outlinePath, tagColor } from "./figure"
 import { finalTone } from "./final-tone"
-import { SIZE } from "./geometry"
+import { SIZE, shorten } from "./geometry"
 
 import type { Laidout, Point } from "./layout"
 
@@ -125,6 +125,16 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
   const captions: Array<string> = []
   const css: Array<string> = []
   const motion: Array<string> = []
+  /** Shows the elements of class `name` only in the frames `on` holds for. */
+  const during = (name: string, on: (frame: Frame) => boolean) => {
+    const shown = frames.map((frame) => (on(frame) ? "1" : "0"))
+    css.push(`.${name}{opacity:${shown.at(-1)}}`)
+    if (animated)
+      motion.push(
+        keyframes(`${SCOPE}-${name}`, "opacity", shown),
+        `.${name}{animation:${SCOPE}-${name} var(--cycle) step-end infinite}`
+      )
+  }
   const text = (x: number, y: number, size: number, fill: string, value: string, anchor = "start") =>
     `<text x="${n(x)}" y="${n(y)}"${anchor === "start" ? "" : ` text-anchor="${anchor}"`} dominant-baseline="central" font-size="${size}" font-weight="600" fill="${fill}">${escape(value)}</text>`
 
@@ -157,6 +167,20 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
     const stroke = wash ?? (tone ? `var(--${tone}Border)` : "var(--stroke)")
     const color = wash ? `color-mix(in oklab, ${wash} 40%, var(--fg))` : tone ? `var(--${tone}Fg)` : "var(--fg)"
     const figure = figureOf(state.tags)
+    // The active mark, shown in the frames the state is active: the outline stroked wide behind the state, then its gap.
+    const isActive = (frame: Frame) => frame.active.includes(state.id)
+    if (frames.some(isActive)) {
+      const ring = `r${css.length}`
+      const outline =
+        figure === undefined ? `<rect ${box} rx="6"` : `<path d="${outlinePath(figure, at.x, at.y, w, h)}"`
+      states.push(
+        `<g class="${ring}" fill="none" stroke-linejoin="round">`,
+        `${outline} stroke="var(--active)" stroke-width="${2 * (RING.gap + RING.width)}"/>`,
+        `${outline} stroke="var(--canvas)" stroke-width="${2 * RING.gap}"/>`,
+        `</g>`
+      )
+      during(ring, isActive)
+    }
     states.push(
       figure === undefined
         ? `<rect ${box} rx="6" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`
@@ -189,32 +213,34 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
         `<text x="${n(left + SIZE.leafPadX + 8)}" y="${n(chipY + SIZE.chipHeight / 2)}" dominant-baseline="central" font-family="ui-monospace, monospace" font-size="12" fill="var(--fg)" fill-opacity="0.85">invoke ${escape(src)}</text>`
       )
     })
-    // The active mark, a 4px blue ring 2px off the state, shown in the frames it's active.
-    const shown = frames.map((frame) => (frame.active.includes(state.id) ? "1" : "0"))
-    if (!shown.includes("1")) continue
-    const ring = `r${css.length}`
-    states.push(
-      figure === undefined
-        ? `<rect class="${ring}" x="${n(at.x - 4)}" y="${n(at.y - 4)}" width="${n(w + 8)}" height="${n(h + 8)}" rx="9" fill="none" stroke="var(--active)" stroke-width="4"/>`
-        : `<path class="${ring}" d="${outlinePath(figure, at.x - 4, at.y - 4, w + 8, h + 8)}" fill="none" stroke="var(--active)" stroke-width="4"/>`
-    )
-    css.push(`.${ring}{opacity:${shown.at(-1)}}`)
-    if (animated)
-      motion.push(
-        keyframes(`${SCOPE}-${ring}`, "opacity", shown),
-        `.${ring}{animation:${SCOPE}-${ring} var(--cycle) step-end infinite}`
-      )
   }
 
   for (const flow of laidout.edges) {
     if (flow.data === undefined) continue
-    const { edge, points, label } = flow.data
-    const d = path(points)
+    const { edge, points, rings, label } = flow.data
     const dash = edge.inferred ? ` stroke-dasharray="6 5"` : ""
-    lines.push(
-      `<path d="${d}" fill="none" stroke="var(--casing)" stroke-width="6" stroke-linejoin="round"/>`,
-      `<path d="${d}" fill="none" stroke="var(--stroke)" stroke-width="2"${dash} marker-end="url(#${SCOPE}-arrow)"/>`
-    )
+    // The line stops at an active state's ring, so it is drawn once for each length the frames need.
+    const routeIn = (frame: Frame) =>
+      path(
+        shorten(
+          points,
+          frame.active.includes(edge.source) ? rings.source : 0,
+          frame.active.includes(edge.target) ? rings.target : 0
+        )
+      )
+    const routes = [...new Set(frames.map(routeIn))]
+    for (const d of routes) {
+      const line = [
+        `<path d="${d}" fill="none" stroke="var(--casing)" stroke-width="6" stroke-linejoin="round"/>`,
+        `<path d="${d}" fill="none" stroke="var(--stroke)" stroke-width="2"${dash} marker-end="url(#${SCOPE}-arrow)"/>`
+      ]
+      if (routes.length === 1) lines.push(...line)
+      else {
+        const name = `l${css.length}`
+        lines.push(`<g class="${name}">`, ...line, `</g>`)
+        during(name, (frame) => routeIn(frame) === d)
+      }
+    }
     pills.push(
       `<rect x="${n(label.x)}" y="${n(label.y)}" width="${n(label.width)}" height="${n(label.height)}" rx="${n(label.height / 2)}" fill="var(--pill)" stroke="var(--stroke)" stroke-width="2"${dash}/>`,
       text(label.x + label.width / 2, label.y + label.height / 2, 14, "var(--fg)", edge.label, "middle")
@@ -224,15 +250,10 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
   if (animated) {
     frames.forEach((frame, i) => {
       const caption = `c${i}`
-      const visible = frames.map((_, j) => (j === i ? "1" : "0"))
       captions.push(
         `<text class="${caption}" x="0" y="${n(chartHeight + MARGIN / 2 + CAPTION / 2)}" dominant-baseline="central" font-size="15" font-weight="600" fill="var(--fg)">Step ${i + 1} of ${frames.length}: ${escape(frame.caption)}</text>`
       )
-      css.push(`.${caption}{opacity:${visible.at(-1)}}`)
-      motion.push(
-        keyframes(`${SCOPE}-${caption}`, "opacity", visible),
-        `.${caption}{animation:${SCOPE}-${caption} var(--cycle) step-end infinite}`
-      )
+      during(caption, (shown) => shown === frame)
     })
   }
 

@@ -38,10 +38,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-import { figureOf, outlinePath, tagColor } from "./figure"
+import { RING, figureOf, outlineInset, outlinePath, ringReach, tagColor } from "./figure"
 import { finalTone } from "./final-tone"
 import { EmbedView, fullscreenTarget } from "./EmbedView"
-import { EDITOR_INSET, EMBED_INSET, MAX_FIT, ZOOM, roomier } from "./geometry"
+import { EDITOR_INSET, EMBED_INSET, MAX_FIT, ZOOM, roomier, shorten } from "./geometry"
 import { SIZE, descriptionLines, layout } from "./layout"
 
 import type { Change } from "./diff"
@@ -126,19 +126,35 @@ function Flag({ tone, icon, tip }: FlagProps) {
   )
 }
 
-/** The dot-and-arrow that marks a parent's initial state. */
-function InitialMarker() {
+interface InitialMarkerProps {
+  readonly figure: Figure | undefined
+  readonly width: number
+  readonly height: number
+  /** The state is active or selected. */
+  readonly marked: boolean
+}
+
+/** The dot-and-arrow that marks a parent's initial state: its tip on the state's outline, or on the mark around it. */
+function InitialMarker({ figure, width, height, marked }: InitialMarkerProps) {
+  // Near the top of a box; a quarter of the way down a shape, where its left side faces the arrow.
+  const y = figure === undefined ? 8 : height / 4
+  const inset = outlineInset(figure, "left", y, width, height)
+  const reach = marked ? ringReach(figure, "left", y, width, height) : 0
+  // Clear of the mark, it moves out while that keeps the dot inside the parent, then the arrow shortens.
+  const shift = Math.min(reach, inset)
+  const tip = 26 - (reach - shift)
   return (
     <svg
       aria-label="initial state"
-      className="absolute -top-[15px] -left-[26px] text-sc-edge"
+      className="absolute overflow-visible text-sc-edge"
+      style={{ left: inset - shift - 26, top: y - 23 }}
       width="28"
       height="30"
       viewBox="0 0 28 30"
     >
       <circle cx="5" cy="5" r="4.5" fill="currentColor" />
-      <path d="M5 10 C5 20 9 23 17 23" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M16 18.5 L23 23 L16 27.5 z" fill="currentColor" />
+      <path d={`M5 10 C5 19 ${tip - 14} 23 ${tip - 6} 23`} fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d={`M${tip - 7} 18.5 L${tip} 23 L${tip - 7} 27.5 z`} fill="currentColor" />
     </svg>
   )
 }
@@ -204,12 +220,30 @@ interface FigureOutlineProps {
   readonly paint: Paint
   readonly dashed: boolean
   readonly active: boolean
+  readonly selected: boolean
 }
 
 /** Drawn behind the state's content and never clipped, so badges, markers and rings stay visible. */
-function FigureOutline({ figure, width, height, paint, dashed, active }: FigureOutlineProps) {
+function FigureOutline({ figure, width, height, paint, dashed, active, selected }: FigureOutlineProps) {
+  const outline = outlinePath(figure, 0, 0, width, height)
+  // Both marks end where the lines stop. Selected and active: the ring, dashed.
+  const reach = RING.gap + RING.width
+  const gap = active ? RING.gap : reach - 2
   return (
     <svg aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible drop-shadow-md">
+      {/* Marks are strokes of the outline itself with the state drawn on top: the same distance off every side. */}
+      {(active || selected) && (
+        <g fill="none" strokeLinejoin="round">
+          <path
+            d={outline}
+            stroke={active ? "var(--sc-active)" : "var(--sc-node-fg)"}
+            strokeOpacity={active ? undefined : 0.5}
+            strokeWidth={2 * reach}
+            strokeDasharray={selected ? "6 4" : undefined}
+          />
+          <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * gap} />
+        </g>
+      )}
       <path
         d={outlinePath(figure, 1, 1, width - 2, height - 2)}
         fill={paint.fill}
@@ -217,15 +251,6 @@ function FigureOutline({ figure, width, height, paint, dashed, active }: FigureO
         strokeWidth={2}
         strokeDasharray={dashed ? "6 4" : undefined}
       />
-      {/* The active mark follows the outline, 2px off it like the boxes' ring. */}
-      {active && (
-        <path
-          d={outlinePath(figure, -4, -4, width + 8, height + 8)}
-          fill="none"
-          stroke="var(--sc-active)"
-          strokeWidth={4}
-        />
-      )}
     </svg>
   )
 }
@@ -240,11 +265,14 @@ function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>
   const isDimmed = active.size > 0 && !isActive
   const isSelected = selected === state.id
   const isParent = state.children.length > 0
+  const figure = isParent ? undefined : figureOf(state.tags)
   const decorations = (
     <>
       <Handle type="target" position={Position.Left} className="!invisible" />
       <Handle type="source" position={Position.Right} className="!invisible" />
-      {isInitial && <InitialMarker />}
+      {isInitial && (
+        <InitialMarker figure={figure} width={width} height={height} marked={!isParent && (isActive || isSelected)} />
+      )}
       {isUnreachable && (
         <Flag
           tone="warn"
@@ -261,8 +289,10 @@ function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>
       )}
     </>
   )
-  // Inspecting is a quieter mark than being active: a dashed outline, never the blue ring.
-  const ring = isSelected && "outline-2 outline-offset-4 outline-dashed outline-sc-node-fg/50"
+  // Inspecting is a quieter mark than being active: a dashed outline, blue only on an active state's ring.
+  const ring =
+    isSelected &&
+    (isActive && !isParent ? "outline-dashed" : "outline-2 outline-offset-4 outline-dashed outline-sc-node-fg/50")
 
   if (isParent) {
     return (
@@ -309,7 +339,6 @@ function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>
 
   const finalKind = state.kind === "final" ? finalTone(state.tags) : undefined
   const lines = descriptionLines(state)
-  const figure = figureOf(state.tags)
   const paint = figurePaint(isUnreachable, color, finalKind)
   const tone = isUnreachable
     ? "border-sc-warn-border bg-sc-warn-fill text-sc-warn-fg"
@@ -336,7 +365,7 @@ function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>
         // The active mark: a 4px blue ring standing 2px off the state.
         isActive && figure === undefined && "outline-4 outline-offset-2 outline-sc-active",
         isDimmed && dimmed,
-        ring
+        figure === undefined && ring
       )}
       style={
         figure === undefined
@@ -352,6 +381,7 @@ function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>
           paint={paint}
           dashed={change === "removed"}
           active={isActive}
+          selected={isSelected}
         />
       )}
       {decorations}
@@ -426,9 +456,9 @@ function PillIcon({ edge }: { readonly edge: StateGraphEdge }) {
 }
 
 function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) {
-  const { active, enabled, send, tool, counts, taken, changes } = use(CanvasContext)
+  const { active, selected, enabled, send, tool, counts, taken, changes } = use(CanvasContext)
   if (data === undefined) return null
-  const { edge, points, label } = data
+  const { edge, points, rings, label } = data
   const change = changes.get(edge.id)
   const live = active.has(edge.source)
   const count = counts.get(edge.id)
@@ -437,7 +467,11 @@ function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) {
   const isUnused = count === 0
   const isDimmed = active.size > 0 && !live && !isTaken
   const canSend = tool === "simulate" && live && edge.eventJson !== undefined && enabled.has(edge.eventJson)
-  const path = roundedPath(points)
+  // An active or selected state is marked around its outline: the line stops at the mark.
+  const marked = (id: string) => active.has(id) || selected === id
+  const path = roundedPath(
+    shorten(points, marked(edge.source) ? rings.source : 0, marked(edge.target) ? rings.target : 0)
+  )
   return (
     <g className={isDimmed ? dimmed : undefined}>
       {/* The casing: a canvas-coloured band under the line, so lines read where they cross. */}

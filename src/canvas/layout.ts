@@ -6,7 +6,7 @@
  * Each transition's pill is a node of its own, `source → pill → target`: ELK spaces pills like
  * states, so no pill covers another pill, a state or a line.
  */
-import { figureOf, figureSize } from "./figure"
+import { figureOf, figureSize, lineEnd } from "./figure"
 import { FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
 
 import type { Change } from "./diff"
@@ -44,7 +44,10 @@ export interface StateNodeData extends Record<string, unknown> {
 
 export interface TransitionEdgeData extends Record<string, unknown> {
   readonly edge: StateGraphEdge
+  /** From the source's outline to the target's. */
   readonly points: ReadonlyArray<Point>
+  /** How much to shorten each end while its state is active, so the line stops at the ring. */
+  readonly rings: { readonly source: number; readonly target: number }
   readonly label: Point & { readonly width: number; readonly height: number }
 }
 
@@ -57,6 +60,17 @@ export interface Laidout {
 }
 
 const elk = new ELK()
+
+/** ELK reads these from the node holding the states, not from the root, so every parent carries them. */
+const SPACING = {
+  // Between a state and its pills: room for an arrowhead and a bend.
+  "elk.layered.spacing.nodeNodeBetweenLayers": "36",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "20",
+  "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
+  "elk.spacing.nodeNode": "28",
+  "elk.spacing.edgeNode": "20",
+  "elk.spacing.edgeEdge": "14"
+}
 
 /** React Flow ids must be non-empty; v6 gives an id-less machine root the id "". */
 export const flowId = (stateId: string) => `s:${stateId}`
@@ -133,6 +147,7 @@ function toElkNode(state: StateGraphNode, placement: Placement): ElkNode {
   return {
     id: flowId(state.id),
     layoutOptions: {
+      ...SPACING,
       "elk.padding": `[top=${headerHeight + chips + SIZE.regionPad},left=${SIZE.regionPad},bottom=${SIZE.regionPad},right=${SIZE.regionPad}]`,
       "elk.nodeSize.constraints": "MINIMUM_SIZE",
       "elk.nodeSize.minimum": `(${headerHeight > 0 ? header : 0}, ${headerHeight + 40})`,
@@ -241,13 +256,7 @@ export async function layout(
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.json.edgeCoords": "ROOT",
       "elk.edgeRouting": "ORTHOGONAL",
-      // Between a state and its pills: room for an arrowhead and a bend.
-      "elk.layered.spacing.nodeNodeBetweenLayers": "36",
-      "elk.layered.spacing.edgeNodeBetweenLayers": "20",
-      "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
-      "elk.spacing.nodeNode": "28",
-      "elk.spacing.edgeNode": "20",
-      "elk.spacing.edgeEdge": "14",
+      ...SPACING,
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
       // Break cycles in authoring order so the flow starts at the initial state.
@@ -314,6 +323,13 @@ export async function layout(
   }
   collect(result)
 
+  // ELK ends a line on the state's box; a shape's outline is further in, and only a leaf has one or gets a ring.
+  const endOn = (stateId: string, point: Point) => {
+    const box = boxes.get(flowId(stateId))
+    const state = states.get(flowId(stateId))
+    if (box === undefined || state === undefined || state.children.length > 0) return { point, ring: 0 }
+    return lineEnd(figureOf(state.tags), { x: box.x, y: box.y, width: box.width ?? 0, height: box.height ?? 0 }, point)
+  }
   const edges = graph.edges.flatMap((edge): Array<TransitionFlowEdge> => {
     const halves = [sections.get(`${edge.id}:in`), sections.get(`${edge.id}:out`)]
     // A back transition was laid out turned around: turn its route back, so it ends at its target.
@@ -321,7 +337,11 @@ export async function layout(
       ? halves.reverse().map((half) => (half === undefined ? undefined : [...half].reverse()))
       : halves
     const pill = boxes.get(pillId(edge))
-    if (into === undefined || out === undefined || pill === undefined) return []
+    const [first, ...afterFirst] = into ?? []
+    const last = out?.at(-1)
+    if (first === undefined || out === undefined || last === undefined || pill === undefined) return []
+    const source = endOn(edge.source, first)
+    const target = endOn(edge.target, last)
     return [
       {
         id: edge.id,
@@ -332,7 +352,8 @@ export async function layout(
         // The two halves join under the pill, which hides the join.
         data: {
           edge,
-          points: [...into, ...out],
+          points: [source.point, ...afterFirst, ...out.slice(0, -1), target.point],
+          rings: { source: source.ring, target: target.ring },
           label: { x: pill.x, y: pill.y, width: pill.width ?? 0, height: pill.height ?? 0 }
         }
       }
