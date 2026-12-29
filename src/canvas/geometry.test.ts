@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { pillHome, wrap } from "./geometry"
+import { pillHome, shorten, wrap } from "./geometry"
 
 // m ⊃ { a, p ⊃ { x, y } }
 const parents = new Map([
@@ -43,5 +43,26 @@ describe("wrap", () => {
 
   it("has no lines for no text", () => {
     expect(wrap("  ", 60, measure)).toEqual([])
+  })
+})
+
+describe("shorten", () => {
+  const route = [
+    { x: 0, y: 0 },
+    { x: 0, y: 20 },
+    { x: 50, y: 20 }
+  ]
+
+  it("pulls each end in along its own segment", () => {
+    expect(shorten(route, 6, 10)).toEqual([
+      { x: 0, y: 6 },
+      { x: 0, y: 20 },
+      { x: 40, y: 20 }
+    ])
+    expect(shorten(route, 0, 0)).toEqual(route)
+  })
+
+  it("never pulls an end past the middle of its segment", () => {
+    expect(shorten(route, 100, 0)[0]).toEqual({ x: 0, y: 10 })
   })
 })

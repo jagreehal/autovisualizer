@@ -1,4 +1,4 @@
-import type { Direction } from "./layout"
+import type { Direction, Point } from "./layout"
 
 /**
  * Sizes shared by the layout, the canvas and the SVG export: 20px state names and 14px
@@ -118,6 +118,18 @@ export function openingView(
  */
 export const roomier = (right: Size, down: Size, area: Size, inset: Inset, max: number): Direction =>
   fitScale(down, area, inset, max) > fitScale(right, area, inset, max) ? "DOWN" : "RIGHT"
+
+/** `points` with its ends pulled in by `start` and `end`, keeping at least half of the first and last segments. */
+export function shorten(points: ReadonlyArray<Point>, start: number, end: number): ReadonlyArray<Point> {
+  const pull = (from: Point | undefined, to: Point | undefined, by: number): Array<Point> => {
+    if (from === undefined || to === undefined) return []
+    const length = Math.hypot(to.x - from.x, to.y - from.y)
+    const part = length === 0 ? 0 : Math.min(by / length, 0.5)
+    return [{ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }]
+  }
+  if (points.length < 2) return points
+  return [...pull(points[0], points[1], start), ...points.slice(1, -1), ...pull(points.at(-1), points.at(-2), end)]
+}
 
 /** Ids of a state and its ancestors, the state first. */
 export function ancestry(id: string, parents: ReadonlyMap<string, string>): Array<string> {

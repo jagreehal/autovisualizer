@@ -50,6 +50,7 @@ const edges = graph.edges.map((edge, i): TransitionFlowEdge => ({
       { x: 120, y: 90 + i * 60 },
       { x: 260, y: 90 + i * 60 }
     ],
+    rings: { source: 6, target: 6 },
     label: { x: 150, y: 73 + i * 60, width: 80, height: 34 }
   }
 }))
@@ -75,7 +76,16 @@ describe("toSvg", () => {
     const svg = toSvg(laidout, [off], { title: "Toggle" })
     expect(svg).not.toContain("@keyframes")
     expect(svg).toContain(">off</text>")
-    expect(svg).toMatch(/stroke="var\(--active\)" stroke-width="4"/)
+    expect(svg).toMatch(/stroke="var\(--active\)" stroke-width="12"/)
+  })
+
+  it("stops lines at the ring of the state that is active", () => {
+    // TOGGLE runs from 120 to 260 at y 90: `off` is its source, `on` its target.
+    expect(toSvg(laidout, [off], { title: "Toggle" })).toContain('d="M126 90 L260 90"')
+    expect(toSvg(laidout, [on], { title: "Toggle" })).toContain('d="M120 90 L254 90"')
+    const both = toSvg(laidout, [off, on], { title: "Toggle" })
+    expect(both).toContain('d="M126 90 L260 90"')
+    expect(both).toContain('d="M120 90 L254 90"')
   })
 
   it("animates several frames, and holds the last one for readers who ask for less motion", () => {
@@ -179,6 +189,6 @@ describe("toSvg", () => {
     // An unknown-to-shapes tag like `end` changes nothing: the final keeps its box and ring mark.
     expect(svg).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="90" height="40" rx="6" fill="var\(--finalFill\)"/)
     // The active ring follows the rect shape's outline.
-    expect(svg).toMatch(/<path class="r0" d="M/)
+    expect(svg).toMatch(/<g class="r0"[^>]*><path d="M/)
   })
 })
