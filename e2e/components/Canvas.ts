@@ -3,11 +3,9 @@ import type { Locator, Page } from "@playwright/test"
 /** The statechart canvas: states, event pills and the canvas tool bar. */
 export class Canvas {
   readonly root: Locator
-  readonly breadcrumb: Locator
 
   constructor(page: Page) {
     this.root = page.getByRole("region", { name: "Statechart" })
-    this.breadcrumb = this.root.getByRole("navigation", { name: "Breadcrumb" })
   }
 
   state(name: string): Locator {
@@ -33,8 +31,19 @@ export class Canvas {
     await this.root.getByRole("button", { name: "Reset simulation" }).click()
   }
 
-  async inspect(stateName: string) {
-    await this.root.getByRole("button", { name: "Inspect states" }).click()
-    await this.state(stateName).click()
+  async undo() {
+    await this.root.getByRole("button", { name: "Undo the last event" }).click()
   }
+
+  /** Where the machine is and what it has taken, from the element itself. */
+  async run() {
+    return this.root
+      .locator("auto-visualizer")
+      .evaluate((chart: Chart) => ({ ...chart.getState(), run: chart.getRun() }))
+  }
+}
+
+type Chart = HTMLElement & {
+  getState(): { active: Array<string>; context: unknown; done: boolean }
+  getRun(): Array<{ event?: { type: string }; value: unknown }>
 }

@@ -93,7 +93,7 @@ describe("outlineInset", () => {
     expect(outlineInset("trapezoid", "bottom", 5, 100, 40)).toBe(0)
   })
 
-  it("measures curves", () => {
+  it("measures rounded sides", () => {
     expect(outlineInset("circle", "top", 50, 100, 100)).toBe(0)
     expect(outlineInset("circle", "top", 20, 100, 100)).toBeCloseTo(10)
     expect(outlineInset("cylinder", "bottom", 0, 100, 80)).toBeCloseTo(10)

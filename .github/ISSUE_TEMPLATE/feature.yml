@@ -1,0 +1,38 @@
+name: Feature request
+description: Something Autovisualizer could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The task, and where the current behaviour gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: An attribute, an option, a change in how something is drawn. A sketch of the HTML or config you would like to write is useful.
+    validations:
+      required: false
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Embed (<auto-visualizer>)
+        - Playground
+        - GitHub Action
+        - MCP
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: machine
+    attributes:
+      label: Playground share link or machine code
+      description: Optional. A machine that shows the case you have in mind.
+      render: ts
+    validations:
+      required: false

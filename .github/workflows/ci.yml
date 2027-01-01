@@ -35,6 +35,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # First: the type check reads the typings the build writes.
+      - name: Build
+        run: pnpm build
+
       - name: Type check
         run: pnpm check-types
 
@@ -47,8 +51,11 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Build
-        run: pnpm build
+      - name: Embed size budget
+        run: pnpm size
+
+      - name: Reference is current
+        run: pnpm reference --check
 
       # Browsers are keyed on the lockfile, which pins the Playwright version.
       # The OS packages they need are not cached, so a hit still installs those.
@@ -79,3 +86,42 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 3
+
+  # The element in Firefox and WebKit. It reports without blocking a merge.
+  other-browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install Firefox and WebKit
+        run: pnpm exec playwright install --with-deps firefox webkit
+
+      - name: The element in Firefox and WebKit
+        run: pnpm test:e2e --project=firefox --project=webkit
+        env:
+          BROWSERS: all
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-other-browsers
+          path: |
+            playwright-report/
+            test-results/

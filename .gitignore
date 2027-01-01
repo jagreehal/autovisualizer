@@ -31,3 +31,7 @@ coverage/
 *.tsbuildinfo
 .claude/
 .neon
+.mcp-use/
+
+# private notes, kept out of the repo
+notes/

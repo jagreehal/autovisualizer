@@ -40,6 +40,13 @@ export function tagColor(tags: ReadonlyArray<string>): string | undefined {
 }
 
 /**
+ * The outline of a state drawn in `color`: the colour itself, darker on a light chart or lighter on a dark one only as
+ * far as it takes to stand 3:1 from the canvas, dimmed too.
+ */
+export const tintOutline = (color: string, light = 0.55, dark = 0.64) =>
+  `light-dark(oklch(from ${color} min(l, ${light}) c h), oklch(from ${color} max(l, ${dark}) c h))`
+
+/**
  * The box a figure needs so a content box centred in it stays inside the outline.
  * Each case solves its outline for the content's corners; boxes need nothing extra.
  */
@@ -110,8 +117,8 @@ export type Side = "top" | "right" | "bottom" | "left"
 export function outlineInset(figure: Figure | undefined, side: Side, at: number, w: number, h: number): number {
   const flat = side === "top" || side === "bottom"
   const [length, depth] = flat ? [w, h] : [h, w]
-  /** The dip `along` px from the start of a curve that is `rx` long and `ry` deep. */
-  const curve = (along: number, rx: number, ry: number) =>
+  /** The dip `along` px from the start of a quarter-ellipse that is `rx` long and `ry` deep. */
+  const dip = (along: number, rx: number, ry: number) =>
     along >= rx ? 0 : ry * (1 - Math.sqrt(1 - ((rx - Math.max(0, along)) / rx) ** 2))
   const fromEnd = Math.min(at, length - at)
   switch (figure) {
@@ -122,12 +129,12 @@ export function outlineInset(figure: Figure | undefined, side: Side, at: number,
     case "stadium":
     case "subroutine": {
       const radius = Math.min(cornerRadius(figure, h), w / 2, h / 2)
-      return curve(fromEnd, radius, radius)
+      return dip(fromEnd, radius, radius)
     }
     case "circle":
-      return curve(fromEnd, length / 2, depth / 2)
+      return dip(fromEnd, length / 2, depth / 2)
     case "cylinder":
-      return flat ? curve(fromEnd, w / 2, rimHeight(h)) : curve(fromEnd, rimHeight(h), w / 2)
+      return flat ? dip(fromEnd, w / 2, rimHeight(h)) : dip(fromEnd, rimHeight(h), w / 2)
     case "diamond":
     case "hexagon":
     case "parallelogram":

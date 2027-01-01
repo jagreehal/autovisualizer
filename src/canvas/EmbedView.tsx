@@ -13,6 +13,9 @@ export function fullscreenTarget(inside: HTMLElement) {
   return root instanceof ShadowRoot ? root.host.parentElement : inside.closest(".react-flow")
 }
 
+/** How long the view takes to move: no time for a reader who asks for less motion. */
+export const moving = (ms: number) => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms)
+
 interface EmbedViewProps {
   /** The machine's own node: the whole chart. */
   readonly root: StateFlowNode
@@ -37,8 +40,8 @@ export function EmbedView({ root, size, active }: EmbedViewProps) {
     const chart = { x, y, width, height }
     const area = { width: areaWidth, height: areaHeight }
     const zoom = openingZoom(chart, area, EMBED_INSET, MAX_FIT, full ? "fit" : size)
-    // Pinches and the fit button can zoom out as far as the chart opened.
-    store.getState().setMinZoom(Math.min(ZOOM.min, zoom))
+    // Pinches and the fit button can zoom out to the whole chart.
+    store.getState().setMinZoom(Math.min(ZOOM.min, openingZoom(chart, area, EMBED_INSET, MAX_FIT, "fit")))
     void flow.setViewport(openingView(chart, area, EMBED_INSET, zoom))
   }, [flow, store, domNode, size, areaWidth, areaHeight, x, y, width, height])
 
@@ -74,7 +77,7 @@ export function EmbedView({ root, size, active }: EmbedViewProps) {
     // Linear keeps the zoom steady through the pan.
     void flow.setCenter(box.x + box.width / 2, box.y + box.height / 2, {
       zoom: view.zoom,
-      duration: 250,
+      duration: moving(250),
       interpolate: "linear"
     })
   }, [flow, active, size, areaWidth, areaHeight, x, y, width, height])

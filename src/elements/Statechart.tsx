@@ -1,41 +1,52 @@
 /**
  * <auto-visualizer>: the interactive canvas on its own, for docs sites and other
- * pages that want a machine diagram without the editor. Built by vite.embed.config.ts.
+ * pages that want a statechart. Built by vite.embed.config.ts.
  */
 import "@/styles.css"
 
-// Inlined as data: URLs so the embed is one script: pages whose Content Security Policy only allows scripts from
-// the CDN (sandboxed iframes, Claude artifacts, locked-down docs sites) still get the fonts.
-import sansUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline"
-import monoUrl from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?inline"
-
-import { Effect, ManagedRuntime, Schema } from "effect"
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from "lucide-react"
+import { Effect, ManagedRuntime } from "effect"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Canvas } from "@/canvas/Canvas"
-import { EMBED_INSET, openingZoom, parseSize } from "@/canvas/geometry"
+import { fontsOn, parseSize } from "@/canvas/geometry"
 import { layout } from "@/canvas/layout"
 import { diffGraphs } from "@/canvas/diff"
 import { colorsByState, countsByEdge, takenEdges } from "@/canvas/overlay"
+import { presetCss, themeOn } from "@/canvas/palette"
+import { sourceLinks } from "@/canvas/source"
 import { toSvg } from "@/canvas/svg"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { MachineWorker } from "@/machine/client"
-import { carriesCode, isString, JsonEvent } from "@/machine/json"
-import { codeFromDefinition } from "@/machine/definition"
+import { carriesCode } from "@/machine/json"
 
 import { narrateStep, narrationStep } from "./narration"
+import { contrastOf } from "./contrast"
+import { describeChart } from "./describe"
+import { offerTools, reportOf, stateOf } from "./web-tools"
+import { MAX_HEIGHT, attach, fitTo, hostOf, pageSetsHeight } from "./host"
+import { useLook, useMedia } from "./useLook"
+import { eventOf, eventsFrom, linkedStep, notAccepted, parseEvent, runStep } from "./steps"
+import { follow, unfollow } from "./follow"
+import { LABELS } from "./labels"
+import { sourceFrom } from "./load"
+import { HOST } from "./shadow-styles"
+import { errorMessage } from "../lib/text"
+import { WalkthroughBar } from "./WalkthroughBar"
+import { framesOf, viewsOf } from "./frames"
+import { useStatus } from "./useStatus"
+import { useSpoken } from "./useSpoken"
+import { useBaseGraph } from "./useBaseGraph"
 
-import type { Simulation } from "@/canvas/Canvas"
-import type { ChartSize, Size } from "@/canvas/geometry"
+import type { Simulation } from "@/canvas/canvas-context"
+import type { Size } from "@/canvas/geometry"
 import type { MachineGraph } from "@/machine/graph"
 import type { SimView } from "@/machine/simulate"
 
 // Written out, not imported: the embed typings are generated from this file alone.
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
-type JsonObject = { [key: string]: JsonValue }
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+export type JsonObject = { [key: string]: JsonValue }
 
-interface WalkthroughStep {
+export interface WalkthroughStep {
   /** The event to send: its type, or the whole event when it carries data, `{"type":"xstate.done.actor.pay","output":42}`. */
   event: string | { type: string; [key: string]: JsonValue }
   /** What this step shows, under the chart. */
@@ -50,6 +61,24 @@ export interface NarrationStep {
   note: string
   /** What narration says: the note, or the event when the step has none. */
   text: string
+}
+
+/** Where a chart's machine is: what `getState()`, `send()` and the `chart-ready` and `chart-change` events give. */
+export interface ChartState {
+  machine: string
+  /** Ids of the states the machine is in, ancestors included. */
+  active: ReadonlyArray<string>
+  /** Events the machine takes from here. */
+  accepts: ReadonlyArray<string>
+  /** The data the machine carries. */
+  context: JsonValue
+  /** The machine reached a final state. */
+  done: boolean
+}
+
+/** Why a chart has nothing to draw, as the chart itself shows it. */
+export interface ChartError {
+  message: string
 }
 
 /** Audio for a step: a URL, or the bytes a speech model returned. Nothing falls back to `audio-src`, then `speak`. */
@@ -70,6 +99,13 @@ interface StatechartProps {
   machine?: string
   /** light, dark, or auto to follow the reader's system setting. Defaults to auto. */
   theme?: "light" | "dark" | "auto"
+  /**
+   * A whole look by name, in both schemes: `ink` (neutral greys, ember accent), `paper` (warm, teal, tighter
+   * corners), `blueprint` (navy, square, amber), `contrast` (black and white, heavier lines), `mono` (no hue),
+   * `dusk` (violet neutrals, rose), `ocean` (sea blues, violet) or `rose` (rose neutrals, indigo). `shadcn` takes the
+   * page's own shadcn/ui theme, and follows its `.dark` class when `theme` is auto. Leave it out for the default, pine. Any `--autoviz-*` property the page sets still wins over the preset.
+   */
+  preset?: "pine" | "ink" | "paper" | "blueprint" | "contrast" | "mono" | "dusk" | "ocean" | "rose" | "shadcn"
   /** The machine's input, as JSON. */
   input?: JsonObject
   /**
@@ -89,6 +125,21 @@ interface StatechartProps {
    * history and pending timers, with no entry actions run again. Wins over `state` and `context`.
    */
   snapshot?: JsonObject
+  /**
+   * Follow a machine running somewhere else. Set `snapshot` as a property each time the real actor moves and the
+   * chart moves with it, showing the transition taken. Clicking an event doesn't step the chart: it fires `send`
+   * with the event, for the page to pass to the actor. `element.follow(actor)` does all of this for an actor on
+   * the page.
+   */
+  live?: boolean
+  /** Fires in a `live` chart when the reader clicks an event, with the event to send to the real actor. */
+  onSend?: (event: JsonObject) => void
+  /**
+   * Offer the chart to the browser's agent (WebMCP, `window.toolManager`): one tool reads where the machine is and
+   * its transitions, another sends it an event. Named by the element's `id`, or else the machine's. Does nothing in
+   * a browser without WebMCP.
+   */
+  tools?: boolean
   /**
    * Events to send before the chart shows: where the story starts. Event types, space-separated, or a JSON array
    * of types and whole events, `[{"type":"xstate.done.actor.pay","output":42}]`.
@@ -114,6 +165,18 @@ interface StatechartProps {
   /** Fires on each walkthrough step, played or stepped, with the step's index, event, note and spoken text. */
   onStep?: (step: NarrationStep) => void
   /**
+   * The chart's own words in another language, by name: `{"next":"Étape suivante","moved":"Maintenant dans {states}."}`.
+   * The names are loading, chart (`{machine}`), live, walkthrough, previous, next, play, pause, start, moved and stayed
+   * (both `{states}`). The key, the zoom controls and the generated description are English only for now.
+   */
+  labels?: Record<string, string>
+  /** Fires once the chart has drawn its machine, and again after a new machine loads, with where the machine is. */
+  onChartReady?: (state: ChartState) => void
+  /** Fires each time the machine moves: a click, a walkthrough step, `send()`, or a new snapshot on a followed one. */
+  onChartChange?: (state: ChartState) => void
+  /** Fires when the chart has an error to show in place of the drawing, with the message it shows. */
+  onChartError?: (error: ChartError) => void
+  /**
    * How often each transition was taken, by state then event: `{"payment":{"PAID":120,"DECLINED":0}}`. Each count
    * shows on its event, and a transition taken 0 times is drawn dashed. A state is its key or its full id.
    */
@@ -123,14 +186,14 @@ interface StatechartProps {
   direction?: "auto" | "right" | "down"
   /**
    * The zoom the chart opens at: `fit` shows the whole chart, and `0.8` or `80%` sets the zoom, from 0.1 to 2.5. By
-   * default a large chart opens at 60%, to keep its labels readable, when at least 60% of its area shows there, and
-   * whole when less does. Readers pan to the rest.
+   * default a chart opens whole, or at 60% from where it starts when its labels would be too small to read whole.
+   * Readers pan to the rest. With `base` it opens whole.
    */
   size?: string
   /**
    * The machine before a change, as a MachineJSON definition, or `#id` of the element holding one. The chart shows
    * the change: added states and transitions in green, removed ones in red and dashed, and anything the change left
-   * unreachable flagged.
+   * unreachable flagged. It is drawn and never run, so it may carry `@code`.
    */
   base?: JsonObject
   /**
@@ -138,137 +201,59 @@ interface StatechartProps {
    * state is filled with a wash of it, in light and dark themes alike.
    */
   colors?: Record<string, string>
+  /**
+   * Where a state's source is, as a URL with `{path}`, `{line}` and `{column}` in it:
+   * `https://github.com/me/app/blob/main/{path}#L{line}`. Choosing a state then offers a link to where it is written,
+   * read from its `meta.location`: `{"filePath":"src/checkout.ts","line":12,"column":3}`. Web links need a path
+   * relative to the repository; an editor's (`vscode://file/{path}:{line}`) can take an absolute one.
+   */
+  source?: string
   /** A caption under the chart: what it shows, for every reader. Screen readers announce it with the chart. */
   caption?: string
+}
+
+/** One step of what `element.getRun()` gives: an event the machine took (none for the start) and where it left it. */
+export interface RunStep {
+  event?: JsonObject
+  /** Ids of the states the machine is in, ancestors included. */
+  active: ReadonlyArray<string>
+  /** XState's state value: `"cart"`, `{"payment":"card"}`. */
+  value: JsonValue
+}
+
+const NO_EDGES: ReadonlySet<string> = new Set()
+/** What `element.toAnimatedSvg()` can be told. */
+export interface AnimatedSvgOptions {
+  /** The SVG's accessible name. Defaults to the caption, then the machine's id. */
+  title?: string
+  /** How long each step shows, in milliseconds. */
+  stepMs?: number
+  direction?: "right" | "down"
+}
+
+/** What `element.follow()` needs of an actor: any XState actor has it. */
+export interface Followable {
+  getPersistedSnapshot(): object
+  subscribe(listener: () => void): { unsubscribe(): void }
+  send(event: JsonObject): void
 }
 
 const STEP_MS = 1800
 // Between a narrated step's end and the next: a breath, so it sounds like someone talking.
 const PAUSE_MS = 400
-// The height the chart fits itself to when the page sets none: tall enough to read, short enough to scroll past.
-const MIN_HEIGHT = 240
-const MAX_HEIGHT = 720
-
-/** The canvas height that shows `chart` at the zoom it opens at (fitted, never above 100%), in a `width`-wide element. */
-function fitHeight(chart: Size, width: number, size: ChartSize) {
-  const zoom = openingZoom(chart, { width, height: MAX_HEIGHT }, EMBED_INSET, 1, size)
-  return chart.height * zoom + EMBED_INSET.top + EMBED_INSET.bottom
-}
 // One empty walkthrough for every chart without one: a fresh `[]` per render would re-run the load.
 const NO_STEPS: Array<WalkthroughStep> = []
-const NO_TRAIL: ReadonlyArray<string> = []
 const NO_COUNTS: Record<string, Record<string, number>> = {}
 const NO_COLORS: Record<string, string> = {}
+const NO_LABELS: Record<string, string> = {}
 const NO_JSON: JsonObject = {}
-const eventOf = (step: WalkthroughStep) => (isString(step.event) ? { type: step.event } : step.event)
-
-const decodeEvents = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Array(Schema.Union([Schema.String, JsonEvent])))
-)
-
-/** `events` as names (`ADD_ITEM CHECKOUT`), or as a JSON array of names and whole events. */
-const eventsFrom = (events: string) =>
-  events.trimStart().startsWith("[")
-    ? decodeEvents(events).pipe(
-        Effect.map((list) => list.map((event) => (isString(event) ? { type: event } : event))),
-        Effect.mapError((cause) => new Error(`The events attribute isn't a list of events: ${cause.message}`))
-      )
-    : Effect.succeed(
-        events
-          .split(/\s+/)
-          .filter(Boolean)
-          .map((type) => ({ type }))
-      )
-
-/** Follow a media query, such as the reader's colour scheme. */
-function useMedia(query: string) {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches)
-  useEffect(() => {
-    const media = matchMedia(query)
-    const change = () => setMatches(media.matches)
-    media.addEventListener("change", change)
-    return () => media.removeEventListener("change", change)
-  }, [query])
-  return matches
-}
-
-/**
- * Shadow roots ignore `@property`, which leaves Tailwind's ring and shadow variables
- * unset. Tailwind's own fallback for that sets them on every element; do the same,
- * from whatever `@property` rules the shadow root's stylesheets carry.
- */
-const propertyDefaults = (root: ShadowRoot) => {
-  const declarations = root.adoptedStyleSheets
-    .flatMap((sheet) => [...sheet.cssRules])
-    .filter((rule) => rule instanceof CSSPropertyRule)
-    .map((rule) => `${rule.name}:${rule.initialValue ?? "initial"}`)
-  return `@layer properties{*,::before,::after,::backdrop{${declarations.join(";")}}}`
-}
-
-// @font-face is ignored inside a shadow root, and the layout measures labels in these fonts,
-// so register them on the page. Latin subsets only; other scripts use the fallback font.
-for (const [family, url] of [
-  ["Geist Variable", sansUrl],
-  ["Geist Mono Variable", monoUrl]
-]) {
-  document.fonts.add(new FontFace(family, `url(${url})`, { weight: "100 900", display: "swap" }))
-}
-
-const HOST = `:host,[data-mountly-root]{height:100%;-webkit-tap-highlight-color:transparent}button{touch-action:manipulation}`
-
-/**
- * Whether the page gives the element a height of its own. page.ts sizes it by --autoviz-fit only when the page
- * doesn't; set that to 1px for a moment and see whether the element follows. Restored before the browser paints.
- */
-function pageSetsHeight(element: HTMLElement) {
-  const before = element.style.getPropertyValue("--autoviz-fit")
-  element.style.setProperty("--autoviz-fit", "1px")
-  const followed = element.getBoundingClientRect().height <= 1
-  if (before) element.style.setProperty("--autoviz-fit", before)
-  else element.style.removeProperty("--autoviz-fit")
-  return !followed
-}
-
-/** The walkthrough step a deep link (`#<id>/<step>`) names for chart `id`, within its `length` steps, if any. */
-const linkedStep = (id: string | undefined, length: number) => {
-  if (!id || !location.hash.startsWith(`#${id}/`)) return undefined
-  const step = Number(location.hash.slice(id.length + 2))
-  return Number.isInteger(step) ? Math.min(Math.max(step, 0), length) : undefined
-}
-
-const notAccepted = (type: string, before: SimView) =>
-  `"${type}" isn't accepted in state ${before.valueJson.replace(/\s+/g, " ")}`
-
-// WorkerError and DefinitionError are Errors too.
-const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
-
-async function sourceFrom(
-  code: string | undefined,
-  definition: JsonObject | undefined,
-  inPage: boolean,
-  src: string | undefined
-): Promise<string> {
-  if (code !== undefined) return code
-  // The page's engine loads the definition itself; the worker gets it as code, like an imported .json file.
-  if (definition !== undefined)
-    return inPage
-      ? JSON.stringify(definition)
-      : Effect.runPromise(codeFromDefinition(JSON.stringify(definition), "definition.json"))
-  if (src === undefined) throw new Error("Set the code, definition or src attribute.")
-  const url = new URL(src, location.href)
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${src}: ${response.status} ${response.statusText}`)
-  const text = await response.text()
-  if (!url.pathname.endsWith(".json")) return text
-  return Effect.runPromise(codeFromDefinition(text, url.pathname.split("/").pop() ?? "machine.json"))
-}
-
 export default function Statechart({
   code,
   definition,
   src,
   machine,
   theme = "auto",
+  preset,
   input = NO_JSON,
   state,
   context = NO_JSON,
@@ -281,13 +266,21 @@ export default function Statechart({
   size,
   base,
   colors = NO_COLORS,
+  source,
   caption,
   speak = false,
   voice,
   rate,
   audioSrc,
   narrate,
-  onStep
+  onStep,
+  onChartReady,
+  onChartChange,
+  onChartError,
+  labels = NO_LABELS,
+  live = false,
+  onSend,
+  tools = false
 }: StatechartProps) {
   // A definition with no code needs no worker: its engine runs on the page. Each element has its own of either, since
   // an engine holds a single simulation; a layer builds on first use, so the one this chart doesn't use costs nothing.
@@ -308,27 +301,35 @@ export default function Statechart({
   const runtime = inPage ? runtimes.page : runtimes.worker
 
   const [graph, setGraph] = useState<MachineGraph | undefined>()
-  const [baseGraph, setBaseGraph] = useState<MachineGraph | undefined>()
+  const { baseGraph, baseError } = useBaseGraph(base)
   const [index, setIndex] = useState(0)
   const [sim, setSim] = useState<SimView | undefined>()
   const [step, setStep] = useState(0)
   const [selected, setSelected] = useState<string | undefined>()
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | undefined>()
-  const [properties, setProperties] = useState("")
+  // Loads that have ended: one can fail in just the way the last did, which changes nothing else here.
+  const [loads, setLoads] = useState(0)
   const anchor = useRef<HTMLDivElement>(null)
+  // Its id names this chart in deep links: #<id>/<step>.
+  const host = () => hostOf(anchor.current)
   const canvasBox = useRef<HTMLDivElement>(null)
   const [chartSize, setChartSize] = useState<Size>()
+  const [painted, setPainted] = useState<{ readonly graph: MachineGraph; readonly error: string | undefined }>()
+  const onShown = useCallback((of: MachineGraph, error: string | undefined) => setPainted({ graph: of, error }), [])
   const [width, setWidth] = useState(0)
-  const opensAt = parseSize(size)
+  // A comparison opens whole: a change out of sight is one a reader misses.
+  const opensAt = parseSize(size) ?? (base === undefined ? undefined : "fit")
   // replay() runs in the same tick the graph loads, before its state is visible: read the graph from here.
   const graphRef = useRef<MachineGraph | undefined>(undefined)
 
-  const prefersDark = useMedia("(prefers-color-scheme: dark)")
+  const { dark, look, properties } = useLook(anchor, theme, preset)
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)")
   const [playing, setPlaying] = useState(autoplay && !reducedMotion)
-  const dark = theme === "dark" || (theme === "auto" && prefersDark)
-
+  const say = useCallback(
+    (name: keyof typeof LABELS, value = "") => (labels[name] ?? LABELS[name]).replace(/\{\w+\}/, value),
+    [labels]
+  )
   const run = useCallback(
     <A,>(program: Effect.Effect<A, unknown, MachineWorker>) =>
       runtime.runPromise(program).catch((cause: unknown) => {
@@ -338,11 +339,6 @@ export default function Statechart({
     [runtime]
   )
 
-  /**
-   * Start machine `at` and send `events`, then the first `count` walkthrough steps. Transitions
-   * are pure, so replaying from the start is instant, and going back a step is a shorter replay.
-   * An event the machine doesn't accept shows an error.
-   */
   // One engine holds one simulation: a replay is a start and a run of sends, so two at once would interleave. Queue
   // them, and the SVG export, which replays too. `shownStep` is the step the last finished replay left showing.
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -355,19 +351,37 @@ export default function Statechart({
     return done
   }, [])
   const shownStep = useRef(0)
+  // The last event moved the chart forward (a click or a next step): its transition is shown travelling.
+  const [forward, setForward] = useState(false)
+  // The transitions a followed machine took between one snapshot and the next.
+  const [moved, setMoved] = useState<ReadonlySet<string>>(NO_EDGES)
+  const shown = useRef<ReadonlySet<string>>(NO_EDGES)
   // Events sent by clicking the chart since that replay: an export puts them back after it.
   const clicked = useRef<ReadonlyArray<string>>([])
+  // Every event the machine took since it started, and where each left it: `element.getRun()`.
+  const ran = useRef<ReadonlyArray<RunStep>>([])
+  // The states the chart opens in, before any walkthrough step or click: where every path starts.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(NO_EDGES)
 
-  // Unqueued: only for a task already holding the queue. Everything else calls replay.
+  const startOn = useCallback(
+    (worker: MachineWorker["Service"], at: number) =>
+      worker.start(at, JSON.stringify(input), state, JSON.stringify(context), snapshotJson),
+    [input, state, context, snapshotJson]
+  )
+  /**
+   * Start machine `at` and send `events`, then the first `count` walkthrough steps. Transitions
+   * are pure, so replaying from the start is instant, and going back a step is a shorter replay.
+   * An event the machine doesn't accept shows an error.
+   * Unqueued: only for a task already holding the queue. Everything else calls replay.
+   */
   const replayNow = useCallback(
     async (at: number, count: number, extra: ReadonlyArray<string> = []) => {
       const opening = await run(eventsFrom(events ?? ""))
       if (opening === undefined) return
       const sends = [...opening, ...walkthrough.slice(0, count).map(eventOf)]
-      const start = (worker: MachineWorker["Service"]) =>
-        worker.start(at, JSON.stringify(input), state, JSON.stringify(context), snapshotJson)
-      let view = (await run(MachineWorker.use(start)))?.view
+      let view = (await run(MachineWorker.use((worker) => startOn(worker, at))))?.view
       const path = new Set<string>()
+      const steps = view === undefined ? [] : [runStep(view)]
       for (const event of sends) {
         if (view === undefined) return
         const before = view
@@ -378,30 +392,32 @@ export default function Statechart({
         }
         if (view !== undefined && graphRef.current !== undefined)
           for (const id of takenEdges(graphRef.current, view.taken)) path.add(id)
+        if (view !== undefined) steps.push(runStep(view, JSON.stringify(event)))
       }
       // Clicked events were accepted when clicked, and transitions are pure, so they are again.
       for (const eventJson of extra) {
         if (view === undefined) return
         view = (await run(MachineWorker.use((worker) => worker.send(eventJson))))?.view
+        if (view !== undefined) steps.push(runStep(view, eventJson))
       }
+      setForward(count > shownStep.current)
+      setMoved(NO_EDGES)
       setSim(view)
       setTaken(path)
       setStep(count)
       shownStep.current = count
       clicked.current = extra
+      ran.current = steps
+      setOpened(new Set(steps[opening.length]?.active))
+      return view
     },
-    [run, input, state, context, snapshotJson, events, walkthrough]
+    [run, startOn, events, walkthrough]
   )
   const replay = useCallback(
     (at: number, count: number, extra: ReadonlyArray<string> = []) => serially(() => replayNow(at, count, extra)),
     [serially, replayNow]
   )
 
-  // The custom element in the page, whose id names this chart in deep links: #<id>/<step>.
-  const host = () => {
-    const root = anchor.current?.getRootNode()
-    return root instanceof ShadowRoot ? root.host.parentElement : null
-  }
   /**
    * The space `direction="auto"` compares layouts in: the canvas's width, and its height when the page sets one. When
    * it doesn't, the element grows to fit the chart (up to MAX_HEIGHT), so that is the height to fit in.
@@ -417,14 +433,21 @@ export default function Statechart({
   }, [])
 
   const go = (count: number) => {
-    void replay(index, count)
     const id = host()?.id
     if (id) history.replaceState(null, "", `#${id}/${count}`)
+    return replay(index, count)
   }
 
+  // The load below reads the newest replay without loading again when only what it replays has changed.
+  const latestReplay = useRef(replay)
+  latestReplay.current = replay
   useEffect(() => {
     let cancelled = false
     setError(undefined)
+    // Until this machine is loaded there is nothing for a new snapshot to be shown on.
+    graphRef.current = undefined
+    const element = host()
+    if (element !== null) element.dataset["chart"] = "loading"
     void sourceFrom(code, definition, inPage, src)
       // A replaced load must not reach the worker: it would swap the machine under the new diagram.
       .then((source) => (cancelled ? undefined : run(MachineWorker.use((worker) => worker.load(source)))))
@@ -436,17 +459,113 @@ export default function Statechart({
           return setError(`No machine "${machine}" here. The code creates: ${ids}`)
         }
         graphRef.current = loaded.machines[found]
+        // Where the last machine was says nothing about this one: the chart is ready again once it has been started.
+        setSim(undefined)
         setGraph(loaded.machines[found])
         setIndex(found)
         setSelected(undefined)
         // A deep link (#<id>/<step>) opens the walkthrough at that step.
-        await replay(found, linkedStep(host()?.id, walkthrough.length) ?? 0)
+        const view = await latestReplay.current(found, linkedStep(host()?.id, walkthrough.length) ?? 0)
+        shown.current = new Set(view?.active)
       })
       .catch((cause: unknown) => !cancelled && setError(errorMessage(cause)))
+      .finally(() => !cancelled && setLoads((count) => count + 1))
     return () => {
       cancelled = true
     }
-  }, [code, definition, inPage, src, machine, run, replay, walkthrough.length])
+  }, [code, definition, inPage, src, machine, run, walkthrough.length])
+
+  // A new snapshot, state, context or input on a chart already drawn: the same machine, shown somewhere else. The
+  // machine isn't loaded or laid out again, so a page can set `snapshot` as often as its actor moves.
+  useEffect(() => {
+    const drawn = graphRef.current
+    if (drawn === undefined) return
+    let cancelled = false
+    setError(undefined)
+    void replay(index, shownStep.current).then((view) => {
+      if (cancelled || view === undefined) return
+      const before = shown.current
+      const now = new Set(view.active)
+      shown.current = now
+      // What a snapshot can't say is which transition led to it: show those that lead from where the machine was
+      // to where it newly is.
+      const led = drawn.edges.filter(
+        (edge) => before.has(edge.source) && now.has(edge.target) && !before.has(edge.target)
+      )
+      setMoved(new Set(led.map((edge) => edge.id)))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [replay, index])
+
+  const latest = useRef({ sim, live })
+  latest.current = { sim, live }
+  /** One event, from a click, `element.send()` or the browser's agent: where the machine went, and whether it moved. */
+  const sendEvent = useCallback(
+    (event: { type: string }) =>
+      serially(async () => {
+        const eventJson = JSON.stringify(event)
+        // A followed machine is the page's to step: the event goes there, and the next snapshot shows where it went.
+        // Whether it was taken isn't known here, so say whether the machine was accepting it.
+        if (latest.current.live) {
+          const before = latest.current.sim
+          hooks.current.onSend?.(parseEvent(eventJson))
+          return { view: before, handled: before?.nextEvents.some((next) => next.label === event.type) ?? false }
+        }
+        const result = await run(MachineWorker.use((worker) => worker.send(eventJson)))
+        if (result === undefined) throw new Error(`The chart couldn't take ${event.type}.`)
+        setForward(true)
+        setMoved(NO_EDGES)
+        setSim(result.view)
+        shown.current = new Set(result.view.active)
+        if (result.view.handled) {
+          clicked.current = [...clicked.current, eventJson]
+          ran.current = [...ran.current, runStep(result.view, eventJson)]
+        }
+        return { view: result.view, handled: result.view.handled }
+      }),
+    [run, serially]
+  )
+
+  // WebMCP: the browser's agent reads the chart and steps it, as a reader would.
+  useEffect(() => {
+    if (!tools || graph === undefined) return
+    const offered = new AbortController()
+    offerTools(
+      {
+        name: host()?.id || graph.id,
+        describe: () => reportOf(graph, latest.current.sim),
+        send: async (event) => {
+          const sent = await sendEvent(event)
+          return { ...reportOf(graph, sent.view), handled: sent.handled }
+        }
+      },
+      offered.signal
+    )
+    return () => offered.abort()
+  }, [tools, graph, sendEvent])
+
+  // `element.follow(actor)`: the chart shows where a running actor is, and events clicked on it go to the actor.
+  useEffect(() => {
+    const element = host()
+    if (element === null) return
+    const detach = attach(element, { follow: (actor: Followable) => follow(element, actor) })
+    return () => {
+      detach?.()
+      // Nothing is drawn now: if the element was moved, `whenReady()` waits for the next drawing.
+      delete element.dataset["chart"]
+      // Not when it was only moved: by then it is back in the page.
+      queueMicrotask(() => {
+        if (!element.isConnected) unfollow(element)
+      })
+    }
+  }, [])
+
+  const diffed = useMemo(
+    () => (graph === undefined || baseGraph === undefined ? undefined : diffGraphs(baseGraph, graph)),
+    [graph, baseGraph]
+  )
 
   /**
    * `element.toAnimatedSvg()`: the walkthrough as one self-contained SVG that steps through itself with CSS, for
@@ -456,56 +575,33 @@ export default function Statechart({
   useEffect(() => {
     const element = host()
     if (element === null || graph === undefined) return
-    const toAnimatedSvg = async (options: { title?: string; stepMs?: number; direction?: "right" | "down" } = {}) => {
+    const toAnimatedSvg = async (options: AnimatedSvgOptions = {}) => {
       const opening = await Effect.runPromise(eventsFrom(events ?? ""))
       // Queued behind any replay in flight (the first one starts as the chart loads). The restore runs in the same
       // turn, so a click queued meanwhile meets the state the chart shows, not the export's last frame.
       const views = await serially(() =>
         runtime
-          .runPromise(
-            MachineWorker.use((worker) =>
-              Effect.gen(function* () {
-                const first = yield* worker.start(
-                  index,
-                  JSON.stringify(input),
-                  state,
-                  JSON.stringify(context),
-                  snapshotJson
-                )
-                let view = first.view
-                // The same check as replay: an event the machine doesn't accept fails the export.
-                const send = (event: { readonly type: string }) =>
-                  worker
-                    .send(JSON.stringify(event))
-                    .pipe(
-                      Effect.flatMap(({ view: next }) =>
-                        next.handled ? Effect.succeed(next) : Effect.fail(new Error(notAccepted(event.type, view)))
-                      )
-                    )
-                for (const event of opening) view = yield* send(event)
-                const shown = [view]
-                for (const walk of walkthrough) {
-                  view = yield* send(eventOf(walk))
-                  shown.push(view)
-                }
-                return shown
-              })
-            )
-          )
+          .runPromise(MachineWorker.use((worker) => viewsOf(worker, startOn(worker, index), opening, walkthrough)))
           .finally(() => replayNow(index, shownStep.current, clicked.current))
       )
-      const captions = [
-        "start",
-        ...walkthrough.map((walk) => `${eventOf(walk).type}${walk.note ? `: ${walk.note}` : ""}`)
-      ]
-      const frames = views.map((view, i) => ({ active: view.active, caption: captions[i] ?? "" }))
-      // With the root's header row, like the editor's export: toSvg draws the machine's name bar there.
-      const laid = await layout(graph, options.direction === "down" ? "DOWN" : "RIGHT")
-      return toSvg(laid, frames, { title: options.title ?? `${graph.id} statechart`, stepMs: options.stepMs })
+      // With the root's header row: toSvg draws the machine's name bar there.
+      const laid = await layout(
+        diffed?.graph ?? graph,
+        options.direction === "down" ? "DOWN" : "RIGHT",
+        true,
+        undefined,
+        diffed?.changes,
+        fontsOn(anchor.current)
+      )
+      return toSvg(laid, framesOf(views, walkthrough), {
+        title: options.title ?? `${graph.id} statechart`,
+        stepMs: options.stepMs,
+        changes: diffed?.changes,
+        theme: themeOn(element, dark ? "dark" : "light", look, anchor.current)
+      })
     }
-    Object.assign(element, { toAnimatedSvg })
-    return () => void Reflect.deleteProperty(element, "toAnimatedSvg")
-  }, [graph, index, runtime, serially, events, input, state, context, snapshotJson, walkthrough, replayNow])
+    return attach(element, { toAnimatedSvg })
+  }, [graph, index, runtime, serially, events, startOn, walkthrough, replayNow, dark, look, diffed])
 
   // A deep link followed on the page already showing the chart moves it too. go() writes the hash with
   // replaceState, which fires no hashchange, so stepping doesn't loop back here.
@@ -522,8 +618,8 @@ export default function Statechart({
   }, [graph, index, replay, walkthrough.length])
 
   // Narration: each step announced, then voiced. Hooks sit in refs, so a new function from the page doesn't re-narrate.
-  const hooks = useRef({ narrate, onStep })
-  hooks.current = { narrate, onStep }
+  const hooks = useRef({ narrate, onStep, onSend })
+  hooks.current = { narrate, onStep, onSend }
   const narrates = speak || audioSrc !== undefined || narrate !== undefined
   // The step whose narration finished: autoplay moves on from it.
   const [narrated, setNarrated] = useState(0)
@@ -543,12 +639,35 @@ export default function Statechart({
 
   // `element.getSteps()`: every step's text, to record clips with any speech model ahead of time.
   useEffect(() => {
+    const getSteps = () => walkthrough.map((walk, i) => narrationStep(i + 1, eventOf(walk).type, walk.note))
+    return attach(host(), { getSteps })
+  }, [walkthrough])
+
+  const failure = error ?? baseError
+
+  // `element.getState()`, `send()`, `reset()` and `describe()`: the chart driven and read from the page's script.
+  useEffect(() => {
+    if (graph === undefined) return
+    return attach(host(), {
+      getState: () => stateOf(graph, latest.current.sim),
+      describe: () => describeChart(graph, latest.current.sim?.active),
+      getRun: () => ran.current,
+      send: async (event: string | { type: string }) => {
+        const sent = await sendEvent(event instanceof Object ? event : { type: event })
+        return { ...stateOf(graph, sent.view), handled: sent.handled }
+      },
+      reset: async () => stateOf(graph, await replay(index, 0))
+    })
+  }, [graph, index, replay, sendEvent])
+
+  // `element.checkContrast()`: what the chart draws now that falls short of WCAG, for a page to test its theme with.
+  useEffect(() => {
     const element = host()
     if (element === null) return
-    const getSteps = () => walkthrough.map((walk, i) => narrationStep(i + 1, eventOf(walk).type, walk.note))
-    Object.assign(element, { getSteps })
-    return () => void Reflect.deleteProperty(element, "getSteps")
-  }, [walkthrough])
+    return attach(element, {
+      checkContrast: (only: "all" | "failing" = "failing") => contrastOf(element, only)
+    })
+  }, [])
 
   // Autoplay: one step at a time, stopping at the end. A narrated step waits for its audio, then a breath.
   useEffect(() => {
@@ -560,28 +679,35 @@ export default function Statechart({
     return () => clearTimeout(timer)
   }, [playing, step, graph, index, replay, walkthrough.length, narrates, narrated])
 
-  // Theme and the @property fallback live on the shadow root, which portals (tooltips, popovers) share.
-  useEffect(() => {
-    const root = anchor.current?.getRootNode()
-    if (!(root instanceof ShadowRoot)) return
-    setProperties(propertyDefaults(root))
-    for (const child of root.children) child.classList.toggle("dark", dark)
-  }, [dark])
+  const spoken = useSpoken(graph, sim, say, walkthrough.length === 0)
+
+  const drawnGraph = diffed?.graph ?? graph
+  useStatus(
+    anchor,
+    {
+      graph,
+      sim,
+      failure: failure ?? (painted?.graph === drawnGraph ? painted?.error : undefined),
+      // With the earlier version it is compared with, so an export made at once has the changes in it.
+      shown: (base === undefined || baseGraph !== undefined) && painted?.graph === drawnGraph
+    },
+    { onChartReady, onChartChange, onChartError },
+    graphRef,
+    loads
+  )
 
   const simulation = useMemo<Simulation>(
     () => ({
       active: new Set(sim?.active ?? []),
       enabled: new Set(sim?.nextEvents.map((event) => event.eventJson) ?? []),
       // Queued like replays, so a click never lands inside an export's run of events.
-      send: (eventJson) =>
-        void serially(async () => {
-          const result = await run(MachineWorker.use((worker) => worker.send(eventJson)))
-          if (result === undefined) return
-          setSim(result.view)
-          if (result.view.handled) clicked.current = [...clicked.current, eventJson]
-        })
+      send: (eventJson) => void sendEvent(JSON.parse(eventJson)).catch(() => undefined),
+      fired:
+        moved.size > 0
+          ? moved
+          : new Set(forward && graph !== undefined && sim !== undefined ? takenEdges(graph, sim.taken) : [])
     }),
-    [sim, run, serially]
+    [sim, sendEvent, forward, graph, moved]
   )
 
   useEffect(() => {
@@ -598,146 +724,114 @@ export default function Statechart({
     if (element === null || chartSize === undefined || width === 0 || anchor.current === null) return
     // The walkthrough bar and anything else under the canvas.
     const below = anchor.current.clientHeight - (canvasBox.current?.clientHeight ?? 0)
-    const canvas = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, fitHeight(chartSize, width, opensAt)))
-    element.style.setProperty("--autoviz-fit", `${Math.round(canvas + below)}px`)
+    // At the start of a frame, before the browser reports sizes: React may commit while it does, and a box resized
+    // then is an error on the page.
+    const frame = requestAnimationFrame(() => fitTo(element, chartSize, width, opensAt, below))
+    return () => cancelAnimationFrame(frame)
   }, [chartSize, width, opensAt, walkthrough.length, caption])
 
-  // Apart from `error`, so each new base clears only its own.
-  const [baseError, setBaseError] = useState<string | undefined>()
-  useEffect(() => {
-    setBaseGraph(undefined)
-    setBaseError(undefined)
-    if (base === undefined) return
-    let cancelled = false
-    // Data, never code: its own engine on the page, so the chart's simulation keeps its machine.
-    void import("@/machine/in-page")
-      .then(({ pageEngine }) => Effect.runPromise(pageEngine()({ _tag: "Load", id: 0, code: JSON.stringify(base) })))
-      .then((response) => {
-        if (cancelled || response._tag !== "Loaded") return
-        const found = response.machines.find((m) => m.id === graph?.id) ?? response.machines[0]
-        setBaseGraph(found)
-      })
-      .catch((cause: unknown) => !cancelled && setBaseError(`The base attribute: ${errorMessage(cause)}`))
-    return () => {
-      cancelled = true
-    }
-  }, [base, graph?.id])
-  const diffed = useMemo(
-    () => (graph === undefined || baseGraph === undefined ? undefined : diffGraphs(baseGraph, graph)),
-    [graph, baseGraph]
-  )
+  // Read when the chart or its scheme changes, not on every render.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  const fonts = useMemo(() => fontsOn(anchor.current), [graph, dark, preset])
   const stateColors = useMemo(() => (graph === undefined ? undefined : colorsByState(graph, colors)), [graph, colors])
 
   const edgeCounts = useMemo(() => (graph === undefined ? undefined : countsByEdge(graph, counts)), [graph, counts])
-  const current = walkthrough[step - 1]
+  const sources = useMemo(
+    () => (graph === undefined || source === undefined ? undefined : sourceLinks(graph, source, document.baseURI)),
+    [graph, source]
+  )
 
   return (
     <div
       ref={anchor}
-      role={caption === undefined ? undefined : "figure"}
-      aria-label={caption}
+      data-preset={look}
+      role="figure"
+      aria-label={caption ?? (graph === undefined ? say("loading") : say("chart", graph.id))}
+      aria-describedby={graph === undefined ? undefined : "description"}
       className="flex h-full flex-col bg-sc-canvas font-sans text-foreground antialiased"
     >
-      <style>{HOST + properties}</style>
-      {(error ?? baseError) !== undefined ? (
-        <p role="alert" className="p-4 font-mono text-sm text-destructive">
-          {error ?? baseError}
+      <style>{HOST + properties + presetCss(look)}</style>
+      {/* The chart in words, for a reader who can't see the drawing; and each move, said as it happens. */}
+      {graph !== undefined && (
+        <p id="description" className="sr-only whitespace-pre-line">
+          {describeChart(graph)}
         </p>
-      ) : graph === undefined ? null : (
+      )}
+      <p aria-live="polite" className="sr-only">
+        {spoken}
+      </p>
+      {failure !== undefined ? (
+        <p part="error" role="alert" className="p-4 font-mono text-sm text-destructive">
+          {failure}
+        </p>
+      ) : graph === undefined ? (
+        <p part="loading" className="m-auto text-sm text-muted-foreground">
+          {say("loading")}
+        </p>
+      ) : (
         <TooltipProvider delayDuration={300}>
           <div ref={canvasBox} className="relative min-h-0 flex-1">
+            {live && (
+              <p
+                role="status"
+                className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-xs font-semibold"
+              >
+                <span className="size-2 rounded-full bg-sc-active" />
+                {say("live")}
+              </p>
+            )}
             <Canvas
-              graph={diffed?.graph ?? graph}
+              graph={drawnGraph ?? graph}
               changes={diffed?.changes}
               colors={stateColors}
               simulation={simulation}
+              sources={sources}
+              opened={opened}
               selected={selected}
               onSelect={setSelected}
-              trail={NO_TRAIL}
-              onReset={() => go(0)}
-              compact
+              onReset={live ? undefined : () => go(0).then(() => undefined)}
+              onBack={
+                clicked.current.length === 0
+                  ? undefined
+                  : () => void replay(index, shownStep.current, clicked.current.slice(0, -1))
+              }
               initialDirection={direction === "down" ? "DOWN" : direction === "right" ? "RIGHT" : "AUTO"}
               fitArea={fitArea}
               size={opensAt}
+              fonts={fonts}
               counts={edgeCounts}
               taken={taken}
               onLayout={setChartSize}
+              onShown={onShown}
             />
           </div>
           {caption !== undefined && (
-            <p className="shrink-0 border-t bg-background px-4 py-2.5 font-mono text-xs text-muted-foreground">
+            <p
+              part="caption"
+              className="shrink-0 border-t border-[var(--autoviz-border,var(--sc-edge))] bg-background px-4 py-2.5 font-mono text-xs text-muted-foreground"
+            >
               {caption}
             </p>
           )}
           {walkthrough.length > 0 && (
-            <div
-              role="group"
-              aria-label="Walkthrough"
-              className="flex min-h-12 shrink-0 items-center gap-1 border-t bg-background px-2 py-1.5 text-sm"
-            >
-              <button
-                type="button"
-                aria-label="Previous step"
-                disabled={step === 0}
-                onClick={() => {
-                  setPlaying(false)
-                  go(step - 1)
-                }}
-                className={walkButton}
-              >
-                <ChevronLeftIcon className="size-4" />
-              </button>
-              <button
-                type="button"
-                aria-label={playing ? "Pause" : "Play"}
-                onClick={() => {
-                  if (!playing && step >= walkthrough.length) go(0)
-                  setPlaying(!playing)
-                }}
-                className={walkButton}
-              >
-                {playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
-              </button>
-              <button
-                type="button"
-                aria-label="Next step"
-                disabled={step >= walkthrough.length}
-                onClick={() => {
-                  setPlaying(false)
-                  go(step + 1)
-                }}
-                className={walkButton}
-              >
-                <ChevronRightIcon className="size-4" />
-              </button>
-              <span className="ml-2 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                {step}/{walkthrough.length}
-              </span>
-              <p
-                aria-live="polite"
-                title={
-                  current === undefined
-                    ? undefined
-                    : `${eventOf(current).type}${current.note ? `: ${current.note}` : ""}`
-                }
-                className="ml-3 line-clamp-2 min-w-0"
-              >
-                {current === undefined ? (
-                  <span className="text-muted-foreground">Start. Press next to send the first event.</span>
-                ) : (
-                  <>
-                    <span className="font-semibold">{eventOf(current).type}</span>
-                    {current.note && <span className="text-muted-foreground">: {current.note}</span>}
-                  </>
-                )}
-              </p>
-            </div>
+            <WalkthroughBar
+              steps={walkthrough}
+              step={step}
+              playing={playing}
+              say={say}
+              onStep={(to) => {
+                setPlaying(false)
+                void go(to)
+              }}
+              onPlay={() => {
+                // From the end, it plays again from the start.
+                if (!playing && step >= walkthrough.length) void go(0)
+                setPlaying(!playing)
+              }}
+            />
           )}
         </TooltipProvider>
       )}
     </div>
   )
 }
-
-const walkButton =
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,scale] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"

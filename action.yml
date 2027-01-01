@@ -29,10 +29,10 @@ inputs:
     description: 'Statecharts in the comment: open (expanded) or collapsed.'
     default: 'open'
   app-url:
-    description: 'An Autovisualizer deployment. Adds an "Open in Autovisualizer" link to each changed machine.'
+    description: 'An Autovisualizer deployment. Adds a link to each changed machine that opens the change, before and after, to step through.'
     default: ''
   cli:
-    description: 'Command that runs the review. Empty builds it from this action''s source.'
+    description: 'Command that runs the review. Empty uses the CLI from npm when this action is used at a release tag or its commit, and otherwise builds it from this action''s source.'
     default: ''
   render:
     description: 'Markdown files whose statecharts to draw, space separated. Set it to render and commit SVG images instead of reviewing.'
@@ -48,6 +48,9 @@ outputs:
   report:
     description: 'Path of the markdown report.'
     value: ${{ steps.review.outputs.report }}
+  changed:
+    description: 'How many machines the change added, removed or altered, plus files that could not be read. 0 when the change touches no machine.'
+    value: ${{ steps.review.outputs.changed }}
 
 runs:
   using: composite
@@ -82,9 +85,15 @@ runs:
         head="${INPUT_HEAD:-${PR_HEAD:-HEAD}}"
         # First push of a branch has an all-zero "before".
         case "$base" in ''|0000000000000000000000000000000000000000) base=HEAD~1; git fetch --no-tags --deepen=1 origin 2>/dev/null || true ;; esac
-        # A shallow checkout has neither side; fetch them, then history back to where they meet,
-        # so the review compares the change with its merge base, not the base branch's later commits.
-        git fetch --no-tags --depth=1 origin "$base" "$head" 2>/dev/null || true
+        # A shallow checkout may have neither side, and a branch's name alone means nothing in it: fetch what is missing
+        # and go by commit. Then history back to where they meet, so the review compares the change with its merge base,
+        # not the base branch's later commits.
+        commit() {
+          git rev-parse --verify --quiet "$1^{commit}" && return
+          git fetch --no-tags --depth=1 origin "$1" >/dev/null 2>&1 && git rev-parse --verify --quiet "FETCH_HEAD^{commit}"
+        }
+        base=$(commit "$base" || echo "$base")
+        head=$(commit "$head" || echo "$head")
         for depth in 50 200 1000; do
           git merge-base "$base" "$head" >/dev/null 2>&1 && break
           git fetch --no-tags --deepen="$depth" origin "$base" "$head" 2>/dev/null || true
@@ -99,20 +108,43 @@ runs:
       env:
         CLI: ${{ inputs.cli }}
         RENDER: ${{ inputs.render }}
+        # What the workflow's `uses:` line names: a tag, a branch or a commit. Empty for `uses: ./`.
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
       run: |
         set -euo pipefail
         if [ -z "$CLI" ]; then
           cd "$GITHUB_ACTION_PATH"
-          pnpm="npx -y $(node -p 'require("./package.json").packageManager')"
-          if [ ! -f dist/review/cli.mjs ]; then
-            $pnpm install --frozen-lockfile >&2
-            $pnpm build:review >&2
+          version=$(node -p 'require("./package.json").version')
+          prebuilt="$RUNNER_TEMP/autovisualizer-cli"
+          # Only a release is the code npm has: a branch keeps the last release's version until it is released itself.
+          # So the action has to be used at that version's tag, or pinned to the commit the tag is on.
+          release=false
+          if [ "$ACTION_REF" = "v$version" ]; then
+            release=true
+          elif [[ "$ACTION_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            tagged=$(git ls-remote "https://github.com/$ACTION_REPOSITORY" "refs/tags/v$version" "refs/tags/v$version^{}" 2>/dev/null || true)
+            case "$tagged" in *"$ACTION_REF"*) release=true ;; esac
           fi
-          # Rendering draws each chart with the embed in Chrome.
-          if [ -n "$RENDER" ] && [ ! -f public/embed/embed.js ]; then
-            $pnpm build:embed >&2
+          # A release is on npm already built, with nothing else to install: seconds, where building this action's
+          # source takes minutes.
+          # Rendering draws in Chrome with Playwright, which only this source's own install brings: it builds instead.
+          if [ "$release" = true ] && [ -z "$RENDER" ] && [ ! -f dist/review/cli.mjs ] && npm install --prefix "$prebuilt" --no-save --ignore-scripts --no-audit --no-fund \
+              "autovisualizer@$version" >&2 && [ -f "$prebuilt/node_modules/autovisualizer/dist/review/cli.mjs" ]; then
+            CLI="node $prebuilt/node_modules/autovisualizer/dist/review/cli.mjs"
+          else
+            # Between releases (the action used at a branch or commit): build it from this source.
+            pnpm="npx -y $(node -p 'require("./package.json").packageManager')"
+            if [ ! -f dist/review/cli.mjs ]; then
+              $pnpm install --frozen-lockfile >&2
+              $pnpm build:review >&2
+            fi
+            # Rendering draws each chart with the embed in Chrome.
+            if [ -n "$RENDER" ] && [ ! -f public/embed/embed.js ]; then
+              $pnpm build:embed >&2
+            fi
+            CLI="node $GITHUB_ACTION_PATH/dist/review/cli.mjs"
           fi
-          CLI="node $GITHUB_ACTION_PATH/dist/review/cli.mjs"
         fi
         echo "cli=$CLI" >> "$GITHUB_OUTPUT"
 
@@ -125,8 +157,13 @@ runs:
       run: |
         set -euo pipefail
         # shellcheck disable=SC2086
-        written=$($CLI render $RENDER | sed -n 's/^wrote //p')
-        [ -z "$written" ] && { echo "Statecharts are up to date."; exit 0; }
+        # A chart that can't be drawn fails the step at the end: those that were drawn are committed first.
+        status=0
+        written=$($CLI render $RENDER | sed -n 's/^wrote //p') || status=$?
+        if [ -z "$written" ]; then
+          [ "$status" = 0 ] && echo "Statecharts are up to date."
+          exit "$status"
+        fi
         echo "$written" | sed 's/^/Rendered /'
         if ! git symbolic-ref -q HEAD >/dev/null; then
           echo "::error::render commits to a branch; check out the PR branch with actions/checkout, ref: github.head_ref"
@@ -137,6 +174,7 @@ runs:
           commit -m 'docs: render statecharts'
         git push origin HEAD \
           || { echo "::error::could not push the rendered statecharts (read-only token? fork PR?). Run the render locally and commit the SVGs."; exit 1; }
+        exit "$status"
 
     - name: Review
       if: inputs.render == ''
@@ -159,6 +197,17 @@ runs:
         cat "$out/review.md" >> "$GITHUB_STEP_SUMMARY"
         echo "risk=$(jq -r .risk "$out/review.json")" >> "$GITHUB_OUTPUT"
         echo "report=$out/review.md" >> "$GITHUB_OUTPUT"
+        echo "changed=$(jq '([.files[].machines[] | select(.kind != "unchanged")] | length) + ([.files[] | select(.error)] | length)' "$out/review.json")" >> "$GITHUB_OUTPUT"
+        # On the changed file itself, in the pull request's Files tab: what a merge would lose or change.
+        jq -r '.files[] | .path as $path | .machines[]
+          | select((.statesRemoved + .transitionsRemoved + .newlyUnreachable + .newlyUnresolved + .statesChanged + .behaviorChanged) | length > 0)
+          | "::warning file=\($path),title=Statechart \(.id)::"
+            + ([ (if (.statesRemoved | length) > 0 then "Removed states: " + (.statesRemoved | join(", ")) else empty end),
+                 (if (.transitionsRemoved | length) > 0 then "Removed transitions: " + (.transitionsRemoved | join(", ")) else empty end),
+                 (if (.newlyUnreachable | length) > 0 then "No longer reachable: " + (.newlyUnreachable | join(", ")) else empty end),
+                 (if (.newlyUnresolved | length) > 0 then "Targets that can no longer be read: " + (.newlyUnresolved | join(", ")) else empty end),
+                 (if (.statesChanged + .behaviorChanged | length) > 0 then "Changed: " + (.statesChanged + .behaviorChanged | join(", ")) else empty end)
+               ] | join(". "))' "$out/review.json"
 
     - name: Post review comment
       if: inputs.render == '' && inputs.comment == 'true' && github.event.pull_request
@@ -166,6 +215,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         REPORT: ${{ steps.review.outputs.report }}
+        CHANGED: ${{ steps.review.outputs.changed }}
         REPO: ${{ github.repository }}
         PR: ${{ github.event.pull_request.number }}
       run: |
@@ -176,6 +226,11 @@ runs:
         me=$(gh api user --jq .login 2>/dev/null || echo 'github-actions[bot]')
         existing=$( (gh api "repos/$REPO/issues/$PR/comments" --paginate \
           --jq "map(select(.user.login == \"$me\" and (.body | startswith(\"$marker\")))) | .[].id" || true) | head -n1)
+        # Nothing about a machine changed: say nothing, and take back a comment from when something had.
+        if [ "$CHANGED" = "0" ]; then
+          [ -n "$existing" ] && gh api -X DELETE "repos/$REPO/issues/comments/$existing" --silent || true
+          exit 0
+        fi
         # A fork PR's token is read-only: the job summary still has the report.
         create() { gh api "repos/$REPO/issues/$PR/comments" -F body=@"$REPORT" --silent; }
         post() {

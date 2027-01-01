@@ -5,10 +5,10 @@ description: Embed an interactive XState statechart in a docs site, blog or any 
 
 # Embed a statechart
 
-`<auto-visualizer>` draws an XState v6 or `@xstate/effect` machine and lets readers send events to it. It needs one script tag. It loads from the `autovisualizer` npm package on any CDN; pin a version (`autovisualizer@0.1.0`) to keep your docs on the release you tested.
+`<auto-visualizer>` draws an XState v6 or `@xstate/effect` machine and lets readers send events to it. It needs one script tag. It loads from the `autovisualizer` npm package on any CDN; pin a version, as here, to keep your docs on the release you tested.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
 ```
 
 ## Give it a machine
@@ -32,7 +32,7 @@ Pick one source:
 
 2. **A file.** `<auto-visualizer src="/machines/checkout.ts">`. A `.json` URL loads XState MachineJSON.
 3. **A definition.** Put XState MachineJSON in a `<script type="application/json">` inside the tag. The chart draws and steps it on the page with no Web Worker, so it works on a page opened from disk and in sandboxed iframes. Several charts can share one: give the script an `id` and write `definition="#checkout"` on each chart. A definition with `@code` or `@expr` runs that code in the worker.
-4. **A Mermaid diagram.** Put a `stateDiagram-v2` in a `<script type="text/mermaid">` inside the tag. Arrow labels become events, `[*]` marks initial and final states, `state X { }` nests and `--` splits parallel regions. To keep the result as code, run `node dist/review/cli.mjs mermaid diagram.mmd -o machine.ts`.
+4. **A Mermaid diagram.** Put a `stateDiagram-v2` in a `<script type="text/mermaid">` inside the tag. Arrow labels become events, `[*]` marks initial and final states, `state X { }` nests and `--` splits parallel regions. To keep the result as code, run `npx autovisualizer mermaid diagram.mmd -o machine.ts`.
 5. **Markdown.** Add `<meta name="auto-visualizer-fences" content="on">` to the page's `<head>`, and a fenced block tagged `statechart` becomes a chart. This covers markdown-it, marked, Shiki and Expressive Code (Starlight), including pages a single-page app renders later. Fences run their code with the page's origin: leave the tag off pages where visitors write Markdown, such as comments or wikis.
 
 The code may import `xstate`, `@xstate/effect` and `effect`. When it creates several machines, pick one with `machine="id"`.
@@ -45,20 +45,29 @@ The code may import `xstate`, `@xstate/effect` and `effect`. When it creates sev
 - `snapshot='{…}'` resumes an actor where it left off. Pass the JSON from `actor.getPersistedSnapshot()`. State, context, history and pending timers come back as they were, and entry actions don't run again. It wins over `state` and `context`.
 - `walkthrough='[{"event":"SUBMIT","note":"take payment"}]'` adds previous, play and next controls with a note per step. An event with data is written whole: `{"event":{"type":"xstate.done.actor.pay","output":{"id":"tx_1"}},"note":"paid"}`.
 - `autoplay` steps through the walkthrough by itself. Readers who prefer reduced motion step by hand.
-- Narrate it: `speak` reads each note with the browser's voice (`voice`, `rate`). `audio-src="audio/{step}.wav"` plays a recorded clip per step; record them from `element.getSteps()` with any speech model, such as Phonon through ai-sdk-ollama. `element.narrate = async (step) => urlOrBlob` voices steps live. Autoplay waits for each step's audio, and the `step` event fires on every step.
+- Narrate it: `speak` reads each note with the browser's voice (`voice`, `rate`). `audio-src="audio/{step}.wav"` plays a recorded clip per step; record them from `element.getSteps()` with any speech model. `element.narrate = async (step) => urlOrBlob` voices steps live. Autoplay waits for each step's audio, and the `step` event fires on every step.
 - Give the element an `id` and each step lands in the URL (`#checkout/2`). Share that link to open the walkthrough at that step, or link to it from the same page.
+
+## Drive it from the page
+
+- `await chart.whenReady()` resolves with where the machine is, or rejects with the error the chart shows. `send(event)`, `reset()` and `toAnimatedSvg()` wait for the chart by themselves. `getState()`, `getRun()` and `describe()` need it drawn first.
+- The element fires `chart-ready`, `chart-change` and `chart-error`, and keeps `data-chart` at `loading`, `ready` or `error`.
+- `chart.follow(actor)` keeps the chart on a running XState actor, both ways. For a machine on a server, add `live`, set `chart.snapshot` each time it moves, and pass on the `send` events.
+- `tools` offers the chart to the browser's agent through WebMCP: one tool reads it, the other sends it an event.
+- `import "autovisualizer"` from npm registers the element and types it. See `docs/embed.md`.
 
 ## Fit it to the page
 
 - The chart has no title bar or breadcrumb. Name the machine in the page's prose or heading.
 - Readers scroll past a chart with the wheel or one finger. Mouse drag, or two fingers on a touch screen, pans and zooms it.
-- The top-right button shows the chart full screen. In an iframe, add `allow="fullscreen"` to the iframe to show the button.
-- `embed.js` carries its stylesheet and fonts. A page with a strict Content Security Policy needs `script-src` for the embed's origin and `style-src 'unsafe-inline'`.
+- The last button in the chart's control bar shows it full screen. In an iframe, add `allow="fullscreen"` to the iframe to show the button.
+- `embed.js` carries its stylesheet and fonts. A page with a strict Content Security Policy needs `script-src` for the embed's origin and `style-src 'unsafe-inline'`. Add `font-src data:` for the chart's own fonts; without it the chart uses the fallback font. See `docs/security.md`.
 - `direction` is `auto`, `right` or `down`. `auto` lays the chart out both ways and keeps the one that shows it larger.
-- `size="fit"` shows the whole chart: pick it for an overview. `size="0.8"` or `size="80%"` sets the zoom the chart opens at: pick it for readable labels. Leave `size` unset and a large chart opens at 60% when at least 60% of its area shows there, and whole when less does. Readers pan to the rest, and the chart pans to the state each event enters.
-- `base` is the machine before a change (MachineJSON or `#id`): the chart marks added transitions and states green, removed ones red and dashed.
+- `size="fit"` shows the whole chart: pick it for an overview. `size="0.8"` or `size="80%"` sets the zoom the chart opens at: pick it for readable labels. Leave `size` unset and a chart opens whole, or at 60% from where it starts when its labels would be too small to read whole. With `base` it opens whole. Readers pan to the rest, and the chart pans to the state each event enters.
+- `base` is the machine before a change (MachineJSON or `#id`): the chart marks added transitions and states green, removed ones red and dashed. A state that moved or was renamed shows at both places.
 - `colors` gives states a CSS colour by key or id: `colors='{"payment":"purple"}'`. `caption` adds a line under the chart. A state's `description` shows under its name.
-- Theme from page CSS with `--autoviz-*` properties, such as `auto-visualizer { --autoviz-active: #e11d48 }`; scope dark values to `prefers-color-scheme: dark`.
+- `source="https://github.com/me/app/blob/main/{path}#L{line}"` links a chosen state to its code, read from the state's `meta.location` (`{"filePath":"src/checkout.ts","line":12}`, relative to the repository).
+- Theme from page CSS with `--autoviz-*` properties. `preset="ink"` (or `paper`, `blueprint`, `contrast`, `mono`, `dusk`, `ocean`, `rose`) is a whole look by name; properties still win over it. Five set the look: `--autoviz-canvas`, `--autoviz-node`, `--autoviz-node-border`, `--autoviz-edge` and `--autoviz-active`; the grid, containers and event labels follow from them, and text turns dark or light to stay readable. Give both schemes in one value with `light-dark()`: `auto-visualizer { --autoviz-active: light-dark(#0f766e, #5eead4) }`. `--autoviz-radius` and `--autoviz-event-radius` set the corners of states and events, in px. `--autoviz-font` and `--autoviz-font-mono` set the fonts. The toolbars take shadcn/ui token names with the prefix (`--autoviz-background`, `--autoviz-foreground`, `--autoviz-border`). On a shadcn/ui site use `preset="shadcn"`: it takes the page's own theme and follows its `.dark` class. Exported SVGs carry the theme.
 - Leave `height` unset and the element sizes itself to the chart, from 240px to 720px plus the walkthrough bar. Set `height` in your CSS to fix it.
 - `theme` is `auto` (the reader's system setting), `light` or `dark`.
 - Final states draw green. Tag a final state `error` or `failure` to draw it red.
@@ -69,6 +78,6 @@ The code may import `xstate`, `@xstate/effect` and `effect`. When it creates sev
 
 ## Check your work
 
-Open the page and confirm the chart draws. An event the machine doesn't accept, or a `machine` id the code doesn't create, shows its message inside the chart. Fix the attribute it names.
+Open the page and confirm the chart draws. With a theme of your own, `chart.checkContrast()` should return an empty list. An event the machine doesn't accept, or a `machine` id the code doesn't create, shows its message inside the chart. Fix the attribute it names.
 
-For a README or pull request, where scripts can't run, link an SVG image and put the chart's source in a `statechart` fence inside a collapsed `<details>` block below it. The Autovisualizer action with `render: README.md` draws the image and commits it; see the README's "In READMEs, issues and pull requests" section. To export by hand, use **Save → SVG image** or **Save → Animated SVG** in the app. A docs build can call `await element.toAnimatedSvg({ title })` on a loaded chart from a headless browser to get its walkthrough as an animated SVG.
+For a README or pull request, where scripts can't run, link an SVG image and put the chart's source in a `statechart` fence inside a collapsed `<details>` block below it. The Autovisualizer action with `render: README.md` draws the image and commits it; see `docs/readme-and-prs.md`. To export by hand, use **Save → SVG image** or **Save → Animated SVG** in the playground. A docs build can call `await element.toAnimatedSvg({ title })` on a loaded chart from a headless browser to get its walkthrough as an animated SVG.

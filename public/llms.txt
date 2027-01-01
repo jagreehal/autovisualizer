@@ -1,0 +1,23 @@
+# Autovisualizer
+
+> Autovisualizer draws XState v6 and @xstate/effect machines as statecharts a reader can step through. It is an `<auto-visualizer>` web component loaded with one script tag, a playground at https://auto-visualizer.vercel.app/play, a GitHub Action that reviews machine changes in pull requests, and an MCP app. It is an independent community project, not affiliated with or endorsed by Stately.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/README.md): What it is, and a quick start with one script tag and one element.
+- [Docs index](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/README.md): Every page, grouped as tutorial, how-to guides, reference and explanation.
+- [Embed a statechart](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/embed.md): Machines as code, data or Mermaid, Markdown fences, walkthroughs, diffs, live machines, narration, loading and errors, driving a chart from script, and the attribute table.
+- [Reference](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/reference.md): Every attribute, property, event, method, CSS property and part, generated from the element's manifest.
+- [Theming](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/theming.md): CSS custom properties, presets, contrast checks, forced colours and parts.
+- [Accessibility](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/accessibility.md): The chart in words, announcements, keyboard use, motion and contrast, and what has been tested.
+- [Docs sites](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/docs-sites.md): Untested starting recipes for Docusaurus, VitePress, Astro Starlight and MkDocs Material.
+- [READMEs, issues and pull requests](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/readme-and-prs.md): SVG and animated SVG images where scripts don't run.
+- [GitHub Action](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/action.md): Reviewing machine changes in pull requests, with inputs, outputs and the command line.
+- [Agents](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/agents.md): WebMCP tools on a page, and the `show-statechart` MCP tool.
+- [Playground](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/playground.md): Pasting a machine, share links and exports.
+- [Security](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/security.md): What runs where, Content Security Policy and self-hosting.
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/CHANGELOG.md): What changed in each release.
+- [Contributing](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/CONTRIBUTING.md): Setting up a checkout, the checks a change must pass, and changesets.

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { createMachine } from "xstate"
+
+import { toMachineGraph } from "../machine/graph"
 
 import { diffGraphs } from "./diff"
 
@@ -10,6 +13,8 @@ const state = (id: string, children: ReadonlyArray<StateGraphNode> = []): StateG
   kind: children.length > 0 ? "compound" : "atomic",
   initial: children[0]?.id,
   invokes: [],
+  entry: undefined,
+  exit: undefined,
   tags: [],
   description: undefined,
   children
@@ -23,7 +28,8 @@ const edge = (source: string, type: string, target: string): StateGraphEdge => (
   label: type,
   kind: "event",
   inferred: false,
-  branch: undefined
+  branch: undefined,
+  guard: undefined
 })
 
 const machine = (id: string, states: ReadonlyArray<string>, edges: ReadonlyArray<StateGraphEdge>): MachineGraph => ({
@@ -34,6 +40,7 @@ const machine = (id: string, states: ReadonlyArray<string>, edges: ReadonlyArray
   ),
   edges,
   unresolved: [],
+  branches: [],
   definitionJson: "{}"
 })
 
@@ -50,6 +57,18 @@ const after = machine(
 )
 
 describe("diffGraphs", () => {
+  it("marks a user event replacing an automatic transition with the same label", () => {
+    const event = edge("m.closed", "always", "m.open")
+    const automatic: StateGraphEdge = { ...event, kind: "always", eventJson: undefined }
+    const before = machine("m", ["closed", "open"], [automatic])
+    const after = machine("m", ["closed", "open"], [event])
+    const diff = diffGraphs(before, after)
+    expect([...diff.changes]).toEqual([
+      [event.id, "added"],
+      [`removed:${automatic.id}`, "removed"]
+    ])
+  })
+
   it("marks an added transition and keeps a removed one, with nothing to send", () => {
     const { graph, changes } = diffGraphs(before, after)
     expect(changes.get("checkout.declined:RETRY")).toBe("added")
@@ -77,7 +96,7 @@ describe("diffGraphs", () => {
     expect(diffGraphs(before, renamed).changes.size).toBe(0)
   })
 
-  it("keeps a child moved out of a removed parent once, where it is now", () => {
+  it("draws a state that moved to another parent where it is, and as removed from where it was", () => {
     const parent = (id: string, children: ReadonlyArray<StateGraphNode>) => state(id, children)
     // `#pay` sat inside `old`; the change deletes `old` and moves `#pay` up beside `idle`.
     const was: MachineGraph = {
@@ -88,9 +107,41 @@ describe("diffGraphs", () => {
     const { graph, changes } = diffGraphs(was, now)
     const ids = (node: StateGraphNode): Array<string> => [node.id, ...node.children.flatMap(ids)]
     expect(ids(graph.root).filter((id) => id === "pay")).toHaveLength(1)
-    expect(changes.get("pay")).toBeUndefined()
+    expect(changes.get("pay")).toBe("added")
+    expect(changes.get("removed:pay")).toBe("removed")
     expect(changes.get("m.old")).toBe("removed")
     expect(changes.get("m.old.gone")).toBe("removed")
-    expect(graph.root.children.find((s) => s.id === "m.old")?.children.map((s) => s.id)).toEqual(["m.old.gone"])
+    expect(graph.root.children.find((s) => s.id === "m.old")?.children.map((s) => s.id)).toEqual([
+      "removed:pay",
+      "m.old.gone"
+    ])
+  })
+
+  it("draws the child transitions in both copies of a moved compound state", () => {
+    const payment = {
+      id: "payment",
+      initial: "details",
+      states: {
+        details: { id: "billingDetails", on: { CONTINUE: { target: "confirm" } } },
+        confirm: { id: "confirmPayment" }
+      }
+    }
+    const before = toMachineGraph(
+      createMachine({
+        id: "order",
+        initial: "checkout",
+        states: { checkout: { initial: "payment", states: { payment } } }
+      }),
+      undefined
+    )
+    const after = toMachineGraph(createMachine({ id: "order", initial: "payment", states: { payment } }), undefined)
+    const { graph, changes } = diffGraphs(before, after)
+    const oldPayment = graph.root.children.find((node) => node.key === "checkout")?.children[0]
+    const oldChildren = oldPayment?.children.map((node) => node.id) ?? []
+    const removed = graph.edges.find((edge) => edge.label === "CONTINUE" && changes.get(edge.id) === "removed")
+    expect(removed).toBeDefined()
+    expect(oldChildren).toEqual(expect.arrayContaining([removed?.source, removed?.target]))
+    const added = graph.edges.find((edge) => edge.label === "CONTINUE" && changes.get(edge.id) === "added")
+    expect(added).toBeDefined()
   })
 })

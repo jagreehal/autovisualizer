@@ -9,6 +9,7 @@ export default defineConfig({
     ssr: "src/review/cli.ts",
     outDir: "dist/review",
     target: "node24",
-    rollupOptions: { output: { entryFileNames: "cli.mjs" } }
+    // Run as `npx autovisualizer review`, as well as by the action with `node`.
+    rollupOptions: { output: { entryFileNames: "cli.mjs", banner: "#!/usr/bin/env node" } }
   }
 })

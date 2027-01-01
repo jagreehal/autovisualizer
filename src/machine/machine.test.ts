@@ -5,10 +5,11 @@ import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { evaluate } from "./evaluate"
-import { machineToJSON } from "xstate"
+import { machineFromJSON, machineToJSON } from "xstate"
 
 import { codeFromDefinition } from "./definition"
-import { toMachineGraph, unreachableStates } from "./graph"
+import { toMachineGraph } from "./graph"
+import { unreachableStates } from "./reach"
 import { restore, start, step, view } from "./simulate"
 import { takenEdges } from "../canvas/overlay"
 
@@ -23,26 +24,28 @@ const edges = (code: string) =>
   )
 
 describe("evaluate + graph", () => {
-  it("approval: @xstate/effect setupEffect, after, function onDone", async () => {
-    expect(await edges(example("approval"))).toEqual([
-      "awaitingApproval -APPROVE-> deploying",
-      "awaitingApproval -CANCEL-> cancelled",
-      "awaitingApproval -after 30000ms-> expired",
-      "deploying -CANCEL-> cancelled",
-      "deploying -done: deploy?-> deployed",
-      "deploying -error: deploy-> failed",
-      "failed -RETRY-> deploying",
-      "failed -CANCEL-> cancelled"
+  it("upload: @xstate/effect setupEffect, after, function onDone and onError", async () => {
+    expect(await edges(example("upload"))).toEqual([
+      "choosing -CONFIRM-> sending",
+      "choosing -CLOSE-> abandoned",
+      "choosing -after 60000ms-> abandoned",
+      "sending -PAUSE-> paused",
+      "sending -done: store?-> stored",
+      "sending -error: store?-> gaveUp",
+      "sending -error: store?-> waiting",
+      "waiting -after 2000ms-> sending",
+      "paused -RESUME-> sending",
+      "paused -CLOSE-> abandoned"
     ])
   })
 
-  it("parallel: finds an unexported machine and keeps the parallel root", async () => {
-    const [machine] = await load(example("parallel"))
+  it("player: finds an unexported machine and keeps the parallel root", async () => {
+    const [machine] = await load(example("player"))
     const graph = toMachineGraph(machine!, undefined)
     expect(graph.root).toMatchObject({ kind: "parallel" })
     expect(graph.root.children.map((c) => [c.key, c.initial])).toEqual([
-      ["review", "release.review.pending"],
-      ["build", "release.build.running"]
+      ["playback", "player.playback.stopped"],
+      ["sound", "player.sound.audible"]
     ])
   })
 
@@ -76,15 +79,13 @@ describe("evaluate + graph", () => {
   it("keeps machines when top-level code throws or never settles", async () => {
     const code = (tail: string) =>
       `import { createMachine } from 'xstate'\ncreateMachine({ initial: 'a', states: { a: {} } })\n${tail}`
-    expect((await Effect.runPromise(evaluate(code("throw new Error('boom')")))).warning).toBe(
-      "Top-level code threw: boom"
-    )
-    expect((await Effect.runPromise(evaluate(code("await new Promise(() => {})")))).warning).toContain("still running")
+    for (const tail of ["throw new Error('boom')", "await new Promise(() => {})"])
+      expect((await Effect.runPromise(evaluate(code(tail)))).machines).toHaveLength(1)
   })
 
   it("names an id-less machine after its export", async () => {
-    const [found] = (await Effect.runPromise(evaluate(example("approval")))).machines
-    expect(toMachineGraph(found!.machine, found!.name).id).toBe("approvalMachine")
+    const [found] = (await Effect.runPromise(evaluate(example("upload")))).machines
+    expect(toMachineGraph(found!.machine, found!.name).id).toBe("uploadMachine")
   })
 
   it("checkout example: numbered guard branches, one unreachable state", async () => {
@@ -99,24 +100,227 @@ describe("evaluate + graph", () => {
     const exit = await Effect.runPromiseExit(evaluate("const = ;"))
     expect(JSON.stringify(exit)).toContain("CompileError")
   })
+
+  it("draws every target of a MachineJSON transition that updates context", () => {
+    const region = { initial: "a", states: { a: {}, b: {} } }
+    const machine = machineFromJSON({
+      id: "multi",
+      initial: "idle",
+      states: {
+        idle: { on: { GO: { target: ["running.left.b", "running.right.b"], context: { count: 1 } } } },
+        running: { type: "parallel", states: { left: region, right: region } }
+      }
+    })
+    const [snapshot] = step(machine, start(machine, {}), { type: "GO" })
+    expect(snapshot.value).toEqual({ running: { left: "b", right: "b" } })
+    expect(toMachineGraph(machine, undefined).edges.map((edge) => edge.target)).toEqual([
+      "multi.running.left.b",
+      "multi.running.right.b"
+    ])
+  })
+
+  it("draws literal targets returned by a function entering two parallel regions", async () => {
+    const [machine] = await load(`
+      import { createMachine } from "xstate"
+      const region = { initial: "a", states: { a: {}, b: {} } }
+      export const multi = createMachine({
+        id: "multi", initial: "idle",
+        states: {
+          idle: { on: { GO: () => ({ target: ["running.left.b", "running.right.b"] }) } },
+          running: { type: "parallel", states: { left: region, right: region } }
+        }
+      })
+    `)
+    const [snapshot] = step(machine!, start(machine!, {}), { type: "GO" })
+    expect(snapshot.value).toEqual({ running: { left: "b", right: "b" } })
+    const graph = toMachineGraph(machine!, undefined)
+    expect(graph.edges.map((edge) => edge.target)).toEqual(["multi.running.left.b", "multi.running.right.b"])
+  })
+
+  it("does not mark a parallel region's skipped initial state reachable", () => {
+    const region = { initial: "a", states: { a: {}, b: {} } }
+    const machine = machineFromJSON({
+      id: "multi",
+      initial: "idle",
+      states: {
+        idle: { on: { GO: { target: "running.left.b" } } },
+        running: { type: "parallel", states: { left: region, right: region } }
+      }
+    })
+    const [snapshot] = step(machine, start(machine, {}), { type: "GO" })
+    expect(snapshot.value).toEqual({ running: { left: "b", right: "a" } })
+    expect([...unreachableStates(toMachineGraph(machine, undefined))]).toEqual([
+      "multi.running.left.a",
+      "multi.running.right.b"
+    ])
+  })
+
+  it("marks both default states unreachable when one transition skips them in parallel", () => {
+    const region = { initial: "fresh", states: { fresh: {}, resumed: {} } }
+    const machine = machineFromJSON({
+      id: "job",
+      initial: "paused",
+      states: {
+        paused: { on: { RESUME: { target: ["running.upload.resumed", "running.index.resumed"] } } },
+        running: { type: "parallel", states: { upload: region, index: region } }
+      }
+    })
+    const [snapshot] = step(machine, start(machine, {}), { type: "RESUME" })
+    expect(snapshot.value).toEqual({ running: { upload: "resumed", index: "resumed" } })
+    expect([...unreachableStates(toMachineGraph(machine, undefined))].sort()).toEqual([
+      "job.running.index.fresh",
+      "job.running.upload.fresh"
+    ])
+  })
+
+  it("keeps a shared target in every parallel branch that enters it", async () => {
+    const [machine] = await load(`
+      import { createMachine } from "xstate"
+      export const job = createMachine({
+        id: "job", initial: "paused",
+        states: {
+          paused: { on: { RESUME: ({ event }) => {
+            if (event.rebuild) return { target: ["running.upload.resumed", "running.index.rebuild"] }
+            return { target: ["running.upload.resumed", "running.index.resumed"] }
+          } } },
+          running: { type: "parallel", states: {
+            upload: { initial: "fresh", states: { fresh: {}, resumed: {} } },
+            index: { initial: "fresh", states: { fresh: {}, rebuild: {}, resumed: {} } }
+          } }
+        }
+      })
+    `)
+    const [rebuilding] = step(machine!, start(machine!, {}), { type: "RESUME", rebuild: true })
+    const [resuming] = step(machine!, start(machine!, {}), { type: "RESUME", rebuild: false })
+    expect(rebuilding.value).toEqual({ running: { upload: "resumed", index: "rebuild" } })
+    expect(resuming.value).toEqual({ running: { upload: "resumed", index: "resumed" } })
+    expect([...unreachableStates(toMachineGraph(machine!, undefined))].sort()).toEqual([
+      "job.running.index.fresh",
+      "job.running.upload.fresh"
+    ])
+  })
+
+  it("counts a region's initial state as reachable when another way in starts it there", () => {
+    const region = { initial: "a", states: { a: {}, b: {} } }
+    const machine = machineFromJSON({
+      id: "multi",
+      initial: "idle",
+      states: {
+        idle: { on: { LEFT: { target: "running.left.b" }, RIGHT: { target: "running.right.b" } } },
+        running: { type: "parallel", states: { left: region, right: region } }
+      }
+    })
+    expect([...unreachableStates(toMachineGraph(machine, undefined))]).toEqual([])
+  })
+
+  it("does not enter a skipped initial state on a targetless parent transition", () => {
+    const machine = machineFromJSON({
+      id: "job",
+      initial: "paused",
+      states: {
+        paused: { on: { RESUME: { target: "running.resumed" } } },
+        running: {
+          initial: "fresh",
+          on: { PROGRESS: { context: { reported: true } } },
+          states: { fresh: {}, resumed: {} }
+        }
+      }
+    })
+    const [resumed] = step(machine, start(machine, {}), { type: "RESUME" })
+    const [reported] = step(machine, resumed, { type: "PROGRESS" })
+    expect(reported.value).toEqual({ running: "resumed" })
+    expect([...unreachableStates(toMachineGraph(machine, undefined))]).toEqual(["job.running.fresh"])
+  })
+
+  it("only counts an outer event as caught when a handler is guaranteed", () => {
+    const unreachable = (inner: string, region = "{}") =>
+      [
+        ...unreachableStates(
+          toMachineGraph(
+            machineFromJSON(
+              JSON.parse(`{ "id": "m", "initial": "busy", "states": { "stopped": {}, "busy": {
+                "type": "parallel", "on": { "STOP": { "target": "stopped" } }, "states": {
+                  "one": { "initial": "a", "states": { "a": { "on": ${inner} } } },
+                  "two": { "initial": "b", "states": { "b": { "on": ${region} } } } } } } }`),
+              { guards: { ready: () => true } }
+            ),
+            undefined
+          )
+        )
+      ].join()
+    const caught = `{ "STOP": { "context": {} } }`
+    expect(unreachable(caught, caught)).toBe("m.stopped")
+    expect(unreachable(caught, `{ "*": { "context": {} } }`)).toBe("m.stopped")
+    expect(unreachable(caught)).toBe("m.stopped")
+    expect(unreachable(`{ "STOP": { "guard": { "type": "ready" }, "context": {} } }`)).toBe("")
+  })
+
+  it("marks a parallel exit unreachable when one region always handles its event", () => {
+    const machine = machineFromJSON({
+      id: "job",
+      initial: "running",
+      states: {
+        running: {
+          type: "parallel",
+          on: { CANCEL: { target: "cancelled" } },
+          states: {
+            upload: {
+              initial: "sending",
+              states: {
+                sending: { on: { CANCEL: { target: "aborting" } } },
+                aborting: { on: { CANCEL: { target: "aborting" } } }
+              }
+            },
+            indexing: { initial: "waiting", states: { waiting: {} } }
+          }
+        },
+        cancelled: {}
+      }
+    })
+    const [aborting] = step(machine, start(machine, {}), { type: "CANCEL" })
+    const [stillAborting] = step(machine, aborting, { type: "CANCEL" })
+    const running = { running: { upload: "aborting", indexing: "waiting" } }
+    expect(aborting.value).toEqual(running)
+    expect(stillAborting.value).toEqual(running)
+    expect([...unreachableStates(toMachineGraph(machine, undefined))]).toEqual(["job.cancelled"])
+  })
+
+  it("counts the configured history fallback as reachable on first entry", async () => {
+    const [machine] = await load(`
+      import { createMachine } from "xstate"
+      export const history = createMachine({
+        id: "history", initial: "outside",
+        states: {
+          outside: { on: { RESTORE: { target: "group.history" } } },
+          group: {
+            initial: "default",
+            states: { default: {}, fallback: {}, history: { type: "history", target: "fallback" } }
+          }
+        }
+      })
+    `)
+    const [snapshot] = step(machine!, start(machine!, {}), { type: "RESTORE" })
+    expect(snapshot.value).toEqual({ group: "fallback" })
+    expect([...unreachableStates(toMachineGraph(machine!, undefined))]).toEqual(["history.group.default"])
+  })
 })
 
 describe("simulate", () => {
-  it("steps approval through a function transition without running actors", async () => {
-    const [machine] = await load(example("approval"))
-    let snapshot = start(machine!, { release: "v1" })
-    expect(view(snapshot, true).nextEvents.map((e) => e.label)).toEqual(["APPROVE", "CANCEL", "after 30000ms"])
+  it("steps upload through a function transition without running actors", async () => {
+    const [machine] = await load(example("upload"))
+    let snapshot = start(machine!, { file: "a.pdf" })
+    expect(view(snapshot, true).nextEvents.map((e) => e.label)).toEqual(["CONFIRM", "CLOSE", "after 60000ms"])
 
-    ;[snapshot] = step(machine!, snapshot, { type: "APPROVE" })
-    const deploying = view(snapshot, true)
-    expect(deploying.valueJson).toBe('"deploying"')
-    const done = JSON.parse(deploying.nextEvents.find((e) => e.label === "done: deploy")!.eventJson)
+    ;[snapshot] = step(machine!, snapshot, { type: "CONFIRM" })
+    const sending = view(snapshot, true)
+    expect(sending.valueJson).toBe('"sending"')
+    const done = JSON.parse(sending.nextEvents.find((e) => e.label === "done: store")!.eventJson)
 
     let handled: boolean
     ;[snapshot, handled] = step(machine!, snapshot, { ...done, output: "https://x" })
     expect(handled).toBe(true)
-    expect(view(snapshot, handled)).toMatchObject({ valueJson: '"deployed"', status: "done" })
-    expect(JSON.parse(view(snapshot, handled).contextJson)).toEqual({ release: "v1", url: "https://x" })
+    expect(view(snapshot, handled)).toMatchObject({ valueJson: '"stored"', status: "done" })
+    expect(JSON.parse(view(snapshot, handled).contextJson)).toEqual({ file: "a.pdf", url: "https://x", tries: 0 })
   })
 })
 
@@ -169,7 +373,7 @@ describe("MachineJSON round trip", () => {
       (e) => `${e.source} -${e.label}${e.branch ?? ""}${e.inferred ? "?" : ""}-> ${e.target}`
     )
 
-  it.each(["checkout", "approval", "parallel"])("%s: the revived machine draws the same graph", async (name) => {
+  it.each(["checkout", "upload", "player"])("%s: the revived machine draws the same graph", async (name) => {
     const { original, revived } = await roundTrip(name)
     expect(edgeList(revived)).toEqual(edgeList(original))
     expect(toMachineGraph(revived, "m").root).toEqual(toMachineGraph(original, "m").root)
@@ -183,13 +387,13 @@ describe("MachineJSON round trip", () => {
     expect(JSON.parse(view(snapshot, true).contextJson)).toEqual({ items: 1, attempts: 1 })
   })
 
-  it("approval: context from input and the invoke's done event work without the Effect service", async () => {
-    const { revived } = await roundTrip("approval")
-    let snapshot = start(revived, { release: "v1" })
-    ;[snapshot] = step(revived, snapshot, { type: "APPROVE" })
-    const done = JSON.parse(view(snapshot, true).nextEvents.find((e) => e.label === "done: deploy")!.eventJson)
+  it("upload: context from input and the invoke's done event work without the Effect service", async () => {
+    const { revived } = await roundTrip("upload")
+    let snapshot = start(revived, { file: "a.pdf" })
+    ;[snapshot] = step(revived, snapshot, { type: "CONFIRM" })
+    const done = JSON.parse(view(snapshot, true).nextEvents.find((e) => e.label === "done: store")!.eventJson)
     ;[snapshot] = step(revived, snapshot, { ...done, output: "https://x" })
-    expect(JSON.parse(view(snapshot, true).contextJson)).toEqual({ release: "v1", url: "https://x" })
+    expect(JSON.parse(view(snapshot, true).contextJson)).toEqual({ file: "a.pdf", url: "https://x", tries: 0 })
   })
 
   it("a file that is not a JSON object is a DefinitionError", async () => {

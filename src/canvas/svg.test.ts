@@ -76,7 +76,7 @@ describe("toSvg", () => {
     const svg = toSvg(laidout, [off], { title: "Toggle" })
     expect(svg).not.toContain("@keyframes")
     expect(svg).toContain(">off</text>")
-    expect(svg).toMatch(/stroke="var\(--active\)" stroke-width="12"/)
+    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="12"/)
   })
 
   it("stops lines at the ring of the state that is active", () => {
@@ -86,6 +86,15 @@ describe("toSvg", () => {
     const both = toSvg(laidout, [off, on], { title: "Toggle" })
     expect(both).toContain('d="M126 90 L260 90"')
     expect(both).toContain('d="M120 90 L254 90"')
+  })
+
+  it("keeps the added outline visible on an active state in a comparison", () => {
+    const svg = toSvg(laidout, [off], {
+      title: "Toggle",
+      changes: new Map([["toggle.off", "added"]])
+    })
+    expect(svg).toMatch(/fill="var\(--sc-active-fill\)" stroke="var\(--sc-added\)"/)
+    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="12"/)
   })
 
   it("animates several frames, and holds the last one for readers who ask for less motion", () => {
@@ -130,12 +139,33 @@ describe("toSvg", () => {
     expect(new Set([scopeOf(forward), scopeOf(back), scopeOf(slower)]).size).toBe(3)
   })
 
+  it("follows the reader's scheme by default, and keeps a themed chart to the scheme it was read in", () => {
+    const plain = toSvg(laidout, [off], { title: "Toggle" })
+    expect(plain).toContain("prefers-color-scheme:dark")
+    const theme = { scheme: "light", colors: { active: "teal" }, radius: 2, eventRadius: 17 } as const
+    const themed = toSvg(laidout, [off], { title: "Toggle", theme })
+    expect(themed).not.toContain("prefers-color-scheme")
+    expect(themed).toContain("{color-scheme:light;")
+    expect(themed).toContain("--sc-active:teal")
+    expect(themed).toContain('width="90" height="46" rx="2"')
+    expect(themed).toContain('height="34" rx="17"')
+  })
+
   it("escapes text and scopes ids, so it can be inlined in any page", () => {
     const svg = toSvg(laidout, [off], { title: "<Toggle>" })
     expect(svg).toContain("A&amp;B&lt;C&gt;")
     expect(svg).toContain("<title")
     expect(svg).not.toContain("<Toggle>")
     expect(svg).toMatch(/marker-end="url\(#autoviz-[a-z0-9]+-arrow\)"/)
+  })
+
+  it("keeps the SVG stylesheet valid XML when a custom font name contains an ampersand", () => {
+    const svg = toSvg(laidout, [off], {
+      title: "Toggle",
+      theme: { scheme: "light", colors: {}, font: '"R&D Sans", sans-serif' }
+    })
+    const stylesheet = svg.match(/<style>(.*?)<\/style>/s)?.[1]
+    expect(stylesheet).toContain("R&amp;D Sans")
   })
 
   it("draws shape: tags as outlines and washes color: tags", () => {
@@ -185,9 +215,9 @@ describe("toSvg", () => {
       title: "Order"
     })
     // The diamond, 180,74 120×60 inside the 28px-padded machine, washed by its colour tag.
-    expect(svg).toContain('<path d="M240 74 L300 104 L240 134 L180 104 Z" fill="color-mix(in oklab, #6b71a8 22%')
+    expect(svg).toContain('<path d="M240 74 L300 104 L240 134 L180 104 Z" fill="color-mix(in oklab, #6b71a8 18%')
     // An unknown-to-shapes tag like `end` changes nothing: the final keeps its box and ring mark.
-    expect(svg).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="90" height="40" rx="6" fill="var\(--finalFill\)"/)
+    expect(svg).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="90" height="40" rx="10" fill="var\(--sc-final-fill\)"/)
     // The active ring follows the rect shape's outline.
     expect(svg).toMatch(/<g class="r0"[^>]*><path d="M/)
   })

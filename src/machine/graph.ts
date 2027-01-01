@@ -7,7 +7,8 @@
  * their source as `@code` text; we read literal `target: '...'` strings out of it,
  * mark those edges as `inferred`, and report functions with none in `unresolved`.
  */
-import { Schema } from "effect"
+import { actionNames, guardAt, tidy } from "./code"
+import { Predicate, Schema } from "effect"
 import { machineToJSON } from "xstate"
 
 import { field, isJsonArray, isJsonObject, isString, toJson } from "./json"
@@ -17,14 +18,25 @@ import type { AnyEventObject, AnyStateMachine, AnyStateNode, AnyTransitionDefini
 
 export const StateKind = Schema.Literals(["atomic", "compound", "parallel", "final", "history", "choice"])
 
+/** Where a state is written, from its `meta.location`: what a tool that reads machines out of source leaves there. */
+export const SourceLocation = Schema.Struct({ path: Schema.String, line: Schema.Number, column: Schema.Number })
+export type SourceLocation = typeof SourceLocation.Type
+
 export interface StateGraphNode {
   readonly id: string
   readonly key: string
   readonly kind: typeof StateKind.Type
   readonly initial: string | undefined
   readonly invokes: ReadonlyArray<string>
+  /** What runs as the machine enters the state: the names that could be read, empty when none could. */
+  readonly entry: ReadonlyArray<string> | undefined
+  /** What runs as the machine leaves it. */
+  readonly exit: ReadonlyArray<string> | undefined
   readonly tags: ReadonlyArray<string>
   readonly description: string | undefined
+  readonly location?: SourceLocation | undefined
+  /** Where a history state leads the first time, with nothing to go back to. */
+  readonly fallback?: ReadonlyArray<string> | undefined
   readonly children: ReadonlyArray<StateGraphNode>
 }
 
@@ -34,8 +46,12 @@ export const StateGraphNode: Schema.Codec<StateGraphNode> = Schema.Struct({
   kind: StateKind,
   initial: Schema.UndefinedOr(Schema.String),
   invokes: Schema.Array(Schema.String),
+  entry: Schema.UndefinedOr(Schema.Array(Schema.String)),
+  exit: Schema.UndefinedOr(Schema.Array(Schema.String)),
   tags: Schema.Array(Schema.String),
   description: Schema.UndefinedOr(Schema.String),
+  location: Schema.optional(SourceLocation),
+  fallback: Schema.optional(Schema.Array(Schema.String)),
   children: Schema.Array(Schema.suspend((): Schema.Codec<StateGraphNode> => StateGraphNode))
 })
 
@@ -52,7 +68,9 @@ export const StateGraphEdge = Schema.Struct({
   /** Target read from a transition function body rather than the config. */
   inferred: Schema.Boolean,
   /** 1-based branch number when one transition function can go to several targets. */
-  branch: Schema.UndefinedOr(Schema.Number)
+  branch: Schema.UndefinedOr(Schema.Number),
+  /** The condition this target is taken under, read from the transition function: `context.n > 2`, or `else`. */
+  guard: Schema.UndefinedOr(Schema.String)
 })
 export type StateGraphEdge = typeof StateGraphEdge.Type
 
@@ -61,27 +79,79 @@ export const UnresolvedTransition = Schema.Struct({
   label: Schema.String
 })
 
+/** A target of a transition. Those of one `way` are entered together; the ways are tried in the order they are listed. */
+export const Branch = Schema.Struct({
+  source: Schema.String,
+  label: Schema.String,
+  kind: EdgeKind,
+  target: Schema.String,
+  /** Undefined when the transition has no target, and the machine stays where it is. */
+  way: Schema.UndefinedOr(Schema.String),
+  guard: Schema.UndefinedOr(Schema.String)
+})
+
 export const MachineGraph = Schema.Struct({
   id: Schema.String,
   root: StateGraphNode,
   edges: Schema.Array(StateGraphEdge),
   unresolved: Schema.Array(UnresolvedTransition),
+  branches: Schema.Array(Branch),
   /** The machine as XState's MachineJSON, pretty-printed, for export. */
   definitionJson: Schema.String
 })
 export type MachineGraph = typeof MachineGraph.Type
 
-function toNode(stateNode: AnyStateNode): StateGraphNode {
-  const children = Object.values(stateNode.states).map(toNode)
+/** The actions in a MachineJSON `entry` or `exit` slot, by the names that can be read from them. */
+function actionsIn(slot: Json | undefined): Array<string> | undefined {
+  if (slot === undefined || slot === null) return undefined
+  // In the order they run.
+  const named = (value: Json): Array<string> => {
+    if (isString(value)) return [value]
+    if (isJsonArray(value)) return value.flatMap(named)
+    const type = isJsonObject(value) ? value["type"] : undefined
+    return isString(type) ? [type] : codeSources(value).flatMap(actionNames)
+  }
+  return isJsonArray(slot) && slot.length === 0 ? undefined : named(slot)
+}
+
+const isLocation = Schema.is(
+  Schema.Struct({
+    filePath: Schema.String,
+    line: Schema.Int.check(Schema.isGreaterThan(0)),
+    column: Schema.optionalKey(Schema.Number)
+  })
+)
+
+/** A state's `meta.location`, or undefined when it has none or one that can't be used. */
+function locationOf(stateJson: Json | undefined): SourceLocation | undefined {
+  const location = field(field(stateJson, "meta"), "location")
+  if (!isLocation(location)) return undefined
+  return { path: location.filePath, line: location.line, column: location.column ?? 1 }
+}
+
+/** What an invoked actor goes by: the name it was registered under, its logic's own, or the invoke's id. */
+const invokeName = ({ src, logic, id }: AnyStateNode["invoke"][number]) =>
+  src ?? (Predicate.hasProperty(logic, "id") && isString(logic.id) ? logic.id : id)
+
+function toNode(stateNode: AnyStateNode, jsonOf: (node: AnyStateNode) => Json | undefined): StateGraphNode {
+  const children = Object.values(stateNode.states).map((child) => toNode(child, jsonOf))
   const hasInitial = stateNode.type === "compound"
   return {
     id: stateNode.id,
     key: stateNode.key,
     kind: stateNode.type,
     initial: hasInitial ? stateNode.initial.target?.[0]?.id : undefined,
-    invokes: stateNode.invoke.map((invoke) => invoke.src ?? invoke.id),
+    invokes: stateNode.invoke.map(invokeName),
+    entry: actionsIn(field(jsonOf(stateNode), "entry")),
+    exit: actionsIn(field(jsonOf(stateNode), "exit")),
     tags: [...stateNode.tags],
     description: stateNode.description,
+    location: locationOf(jsonOf(stateNode)),
+    ...(stateNode.type === "history" && {
+      fallback: targetsIn(field(jsonOf(stateNode), "target")).flatMap(
+        (target) => resolveTarget(stateNode.machine, stateNode, target)?.id ?? []
+      )
+    }),
     children
   }
 }
@@ -94,16 +164,17 @@ export function eventFor(transition: AnyTransitionDefinition): AnyEventObject {
 export function describe(source: AnyStateNode, transition: AnyTransitionDefinition) {
   const eventType = String(transition.eventType)
   const actorId = transition.matches?.actorId
-  const invokeName = source.invoke.find((invoke) => invoke.id === actorId)?.src ?? actorId
+  const invoked = source.invoke.find((invoke) => invoke.id === actorId)
+  const name = invoked === undefined ? actorId : invokeName(invoked)
   switch (eventType) {
     case "":
       return { kind: "always", label: "always" } as const
     case "xstate.after":
       return { kind: "after", label: `after ${transition.matches?.delay}ms` } as const
     case "xstate.done.actor":
-      return { kind: "done", label: `done: ${invokeName}` } as const
+      return { kind: "done", label: `done: ${name}` } as const
     case "xstate.error.actor":
-      return { kind: "error", label: `error: ${invokeName}` } as const
+      return { kind: "error", label: `error: ${name}` } as const
     case "xstate.done.state":
       return { kind: "done", label: "onDone" } as const
     default:
@@ -141,12 +212,34 @@ function slotFor(stateJson: Json | undefined, source: AnyStateNode, transition: 
   }
 }
 
-const LITERAL_TARGET = /\btarget\s*:\s*(["'`])([^"'`$]+)\1/g
+/** A target as it is written: one state, or several when a transition enters more than one region. */
+const targetsIn = (target: Json | undefined): ReadonlyArray<string> =>
+  isString(target) ? [target] : isJsonArray(target) ? target.filter(isString) : []
 
-// Reads literal targets from the transition function's source text. A target built from a
-// variable or helper is listed in `unresolved` instead.
-const literalTargets = (sources: ReadonlyArray<string>): Array<string> =>
-  sources.flatMap((source) => [...source.matchAll(LITERAL_TARGET)].flatMap((match) => (match[2] ? [match[2]] : [])))
+/** The guard a definition writes on a transition: its name and parameters, or its expression. */
+function guardIn(transition: Json | undefined): string | undefined {
+  const guard = field(transition, "guard")
+  if (guard === undefined) return undefined
+  const text = field(guard, "type") ?? field(guard, "@expr") ?? field(guard, "@code") ?? guard
+  const params = field(guard, "params")
+  return `${isString(text) ? tidy(text) : JSON.stringify(text)}${params === undefined ? "" : ` ${JSON.stringify(params)}`}`
+}
+
+const LITERAL = /(["'`])([^"'`$]+)\1/g
+const LITERAL_TARGET = /\btarget\s*:\s*((["'`])[^"'`$]+\2|\[[^\]]*\])/g
+
+// Reads literal targets from the transition function's source text, each with the way out it belongs to: one way can
+// enter several states. A target built from a variable or helper is listed in `unresolved` instead.
+const literalTargets = (sources: ReadonlyArray<string>) =>
+  sources.flatMap((source, at) =>
+    [...source.matchAll(LITERAL_TARGET)].flatMap((match) =>
+      [...(match[1] ?? "").matchAll(LITERAL)].map((literal) => ({
+        target: literal[2] ?? "",
+        guard: guardAt(source, match.index),
+        way: `${at}:${match.index}`
+      }))
+    )
+  )
 
 /** Resolve a target string the way xstate does: `#id`, `.child`, or a sibling path. */
 function resolveTarget(machine: AnyStateMachine, source: AnyStateNode, target: string): AnyStateNode | undefined {
@@ -186,6 +279,7 @@ export function transitionId(transition: AnyTransitionDefinition): string {
 export function toMachineGraph(machine: AnyStateMachine, name: string | undefined): MachineGraph {
   const edges: Array<StateGraphEdge> = []
   const unresolved: Array<typeof UnresolvedTransition.Type> = []
+  const branches: Array<typeof Branch.Type> = []
   // XState's own definition contract: transition functions appear as `@code` source text,
   // for machines written in code and machines loaded with machineFromJSON alike.
   const definition = toJson(machineToJSON(machine))
@@ -196,7 +290,7 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
     transitionsOf(source).forEach((transition, index) => {
       const { kind, label } = describe(source, transition)
       const eventJson = kind === "always" ? undefined : JSON.stringify(eventFor(transition))
-      const push = (target: AnyStateNode, inferred: boolean, n: number, branch: number | undefined) =>
+      const push = (target: AnyStateNode, inferred: boolean, n: number, branch: number | undefined, guard?: string) =>
         edges.push({
           id: `${source.id}:${index}:${n}`,
           source: source.id,
@@ -205,47 +299,66 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
           label,
           kind,
           inferred,
-          branch
+          branch,
+          guard
         })
 
-      if (transition.to === undefined) {
-        // A targetless transition stays in its state: draw it as a self-loop.
-        ;(transition.target ?? [source]).forEach((target, n) => push(target, false, n, undefined))
-        return
+      const slot = slotFor(stateJson(source), source, transition)
+      const beside = transitionsOf(source).filter((other) => describe(source, other).label === label)
+      const written = isJsonArray(slot) ? slot[beside.indexOf(transition)] : slot
+      const go = (targets: ReadonlyArray<AnyStateNode>, stays = false) => {
+        const guard = guardIn(written)
+        targets.forEach((target, n) => {
+          branches.push({
+            source: source.id,
+            label,
+            kind,
+            target: target.id,
+            way: stays ? undefined : `${source.id}:${index}`,
+            guard
+          })
+          push(target, false, n, undefined, guard)
+        })
       }
-      const targets = literalTargets(codeSources(slotFor(stateJson(source), source, transition))).flatMap((target) => {
+      // A targetless transition stays in its state: draw it as a self-loop.
+      if (transition.to === undefined) return go(transition.target ?? [source], transition.target === undefined)
+      // XState makes a function of a definition's transition that has actions or sets context. Its target is still data.
+      if (isJsonObject(written) && !("@code" in written) && !("@expr" in written)) {
+        const names = targetsIn(written["target"])
+        if (names.length === 0) return go([source], true)
+        return go(names.flatMap((name) => resolveTarget(machine, source, name) ?? []))
+      }
+      const targets = literalTargets(codeSources(written)).flatMap(({ target, guard, way }) => {
         const node = resolveTarget(machine, source, target)
-        return node ? [node] : []
+        return node ? [{ node, guard, way }] : []
       })
       if (targets.length === 0) unresolved.push({ source: source.id, label })
-      const distinct = [...new Map(targets.map((node) => [node.id, node])).values()]
-      distinct.forEach((node, n) => push(node, true, n, distinct.length > 1 ? n + 1 : undefined))
+      for (const { node, guard, way } of targets)
+        branches.push({ source: source.id, label, kind, target: node.id, way: `${source.id}:${index}:${way}`, guard })
+      // A target written twice is drawn once, under every condition that leads there.
+      const distinct = targets.filter((found, at) => targets.findIndex(({ node }) => node === found.node) === at)
+      const ways = [...new Set(distinct.map(({ way }) => way))]
+      distinct.forEach(({ node, way }, n) => {
+        const guards = targets.flatMap((found) => (found.node === node ? [found.guard] : []))
+        const guard = guards.includes(undefined) ? undefined : [...new Set(guards)].join(", or ")
+        push(node, true, n, ways.length > 1 ? ways.indexOf(way) + 1 : undefined, guard)
+      })
     })
   }
 
   return {
     id: machine.id || name || "machine",
-    root: toNode(machine.root),
+    root: toNode(machine.root, stateJson),
     edges,
     unresolved,
+    branches,
     definitionJson: JSON.stringify(definition, null, 2)
   }
 }
 
-/**
- * States nothing can enter: no incoming edge, not their parent's initial state, and
- * not a parallel region. Children of an unreachable state are unreachable too.
- */
-export function unreachableStates(graph: MachineGraph): ReadonlySet<string> {
-  const entered = new Set(graph.edges.filter((edge) => edge.source !== edge.target).map((edge) => edge.target))
-  const result = new Set<string>()
-  const visit = (state: StateGraphNode, parent: StateGraphNode | undefined, parentUnreachable: boolean) => {
-    const reachable =
-      parent === undefined ||
-      (!parentUnreachable && (parent.kind === "parallel" || parent.initial === state.id || entered.has(state.id)))
-    if (!reachable) result.add(state.id)
-    for (const child of state.children) visit(child, state, !reachable)
-  }
-  visit(graph.root, undefined, false)
-  return result
-}
+/** `state` and every state inside it, parents before their children. */
+export const allStates = (state: StateGraphNode): Array<StateGraphNode> => [state, ...state.children.flatMap(allStates)]
+
+/** Each state's parent, by id. The root has none. */
+export const parentsOf = (root: StateGraphNode): ReadonlyMap<string, string> =>
+  new Map(allStates(root).flatMap((state) => state.children.map((child) => [child.id, state.id] as const)))
