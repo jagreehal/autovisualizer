@@ -99,9 +99,9 @@ const MARKS = {
     means: "Unreachable: nothing transitions here"
   },
   unused: { mark: <span className={`${line} border-dotted`} />, means: "A transition nothing took" },
-  added: { mark: <span className={`${box} border-sc-added`} />, means: "Added in this change" },
+  added: { mark: <span className={`${box} border-sc-added bg-sc-added/18`} />, means: "Added in this change" },
   removed: {
-    mark: <span className={`${box} border-dashed border-sc-removed opacity-85`} />,
+    mark: <span className={`${box} border-dashed border-sc-removed bg-sc-removed/18 opacity-85`} />,
     means: "Removed in this change"
   }
 } satisfies Record<Mark, { readonly mark: React.ReactNode; readonly means: string }>

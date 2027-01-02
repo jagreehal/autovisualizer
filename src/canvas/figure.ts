@@ -156,10 +156,13 @@ export function outlineInset(figure: Figure | undefined, side: Side, at: number,
 }
 
 /**
- * The active mark thickens a state's outline by `width`. Around an outline with a colour of its own it is a ring, from
- * `gap` out to `reach`, so both can be read.
+ * The active mark takes the place of a state's outline, `width` thicker. Around an outline whose colour says something
+ * the fill and icon don't (a change, a warning, the page's own colour) it is a ring, from `gap` out to `reach`, so both
+ * can be read.
  */
 export const RING = { width: 3, gap: 1.5, reach: 4.5 } as const
+/** The widest a shape's outline gets, in px: any wider would reach out into the gap of its ring. */
+export const FIGURE_LINE = 2
 /** How much further out a line stops at a ring that stands apart: see `ringReach`. */
 export const APART = RING.reach / RING.width
 /** The dashes around a selected state, set out past the ring when it has one. */
@@ -187,6 +190,31 @@ export function markReach(ring: number, state: { active: boolean; selected: bool
   if (state.selected) return (ring * (gap + SELECTED.width)) / RING.width
   if (!state.active) return 0
   return state.apart ? ring * APART : ring
+}
+
+/** The dot-and-arrow into an initial state, measured from the state's top left corner. */
+export interface StartArrow {
+  /** Where the dot's left edge is. */
+  readonly x: number
+  /** The line the arrow runs along. */
+  readonly y: number
+  /** From the dot's left edge to the arrow's tip. */
+  readonly length: number
+}
+
+/** The start arrow with its tip on the state's outline, or on the `mark` around it. */
+export function startArrow(
+  figure: Figure | undefined,
+  { width, height }: Size,
+  mark: (ring: number) => number
+): StartArrow {
+  // Near the top of a box; a quarter of the way down a shape, where its left side faces the arrow.
+  const y = figure === undefined ? 8 : height / 4
+  const inset = outlineInset(figure, "left", y, width, height)
+  const reach = mark(ringReach(figure, "left", y, width, height))
+  // Clear of the mark, it moves out while that keeps the dot inside the parent, then the arrow shortens.
+  const shift = Math.min(reach, inset)
+  return { x: inset - shift - 26, y, length: 26 - (reach - shift) }
 }
 
 export interface LineEnd {

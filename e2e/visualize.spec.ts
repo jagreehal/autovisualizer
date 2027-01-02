@@ -74,13 +74,15 @@ export const flow = createMachine({
     await page.addStyleTag({ content: ":root { --autoviz-shape-diamond: rgb(0, 128, 0); }" })
     const outline = (key: string) => visualizer.canvas.state(key).locator("svg > path").first()
 
-    await expect(outline("a")).toHaveCSS("stroke", "rgb(0, 128, 0)")
-    // Active, it gets the ring a state's own colour does: a stroke 9px wide, half of it outside the shape.
-    const ring = visualizer.canvas.state("a").locator("svg > g > path").first()
-    await expect(ring).toHaveCSS("stroke-width", "9px")
-    await expect(ring).not.toHaveCSS("stroke", "rgba(0, 0, 0, 0)")
+    // Active, the accent is its one outline: a stroke 6px wide, half of it outside the shape.
+    const rings = visualizer.canvas.state("a").locator("svg > g > path")
+    await expect(rings).toHaveCount(1)
+    await expect(rings).toHaveCSS("stroke-width", "6px")
+    await expect(outline("a")).not.toHaveCSS("stroke", "rgb(0, 128, 0)")
     // Unset, the variable falls through to the default node colours.
     await expect(outline("b")).toHaveCSS("fill", "rgb(255, 255, 255)")
+    await visualizer.canvas.send("GO")
+    await expect(outline("a")).toHaveCSS("stroke", "rgb(0, 128, 0)")
     // Red, a shade darker to stand 3:1 from a light chart.
     await expect(outline("c")).toHaveCSS("stroke", /^oklch\(0\.\d+ 0\.2\d* 29/)
   })

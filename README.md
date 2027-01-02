@@ -17,7 +17,9 @@ Autovisualizer is an independent community project. It is not affiliated with or
 
 ## Quick start
 
-Load the script once, then write the machine inside the tag:
+Load the script once, then put the machine inside the tag as [code](#as-code), [JSON](#as-json) or [Mermaid](#as-mermaid), or [link to a file](#from-a-file).
+
+### As code
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
@@ -35,9 +37,50 @@ Load the script once, then write the machine inside the tag:
 </auto-visualizer>
 ```
 
-The `<style>` keeps the page still while the chart loads. Leave it out and the chart sizes itself once it has drawn. The version in the address keeps a published page on the release you tested; the snippets here name the current one.
+The inner `<script>` keeps the source as raw text, so `<` and `>` in TypeScript survive, and the browser neither runs it nor shows it.
 
-The inner `<script type="text/typescript">` keeps the source as raw text, so `<` and `>` in TypeScript survive, and the browser neither runs it nor shows it. Or point at a file: `<auto-visualizer src="/machines/checkout.ts">`.
+### As JSON
+
+XState's [MachineJSON](docs/embed.md#a-machine-as-data), from Stately or `machineToJSON`. It draws without a worker, so it also works on a page opened from disk:
+
+```html
+<auto-visualizer>
+  <script type="application/json">
+    {
+      "id": "toggle",
+      "initial": "off",
+      "states": {
+        "off": { "on": { "TOGGLE": { "target": "on" } } },
+        "on": { "on": { "TOGGLE": { "target": "off" } } }
+      }
+    }
+  </script>
+</auto-visualizer>
+```
+
+### As Mermaid
+
+A [`stateDiagram-v2`](docs/embed.md#mermaid-diagrams) becomes a machine you can step through:
+
+```html
+<auto-visualizer>
+  <script type="text/mermaid">
+    stateDiagram-v2
+      [*] --> off
+      off --> on : TOGGLE
+      on --> off : TOGGLE
+  </script>
+</auto-visualizer>
+```
+
+### From a file
+
+```html
+<auto-visualizer src="/machines/checkout.ts"></auto-visualizer>
+<auto-visualizer src="/machines/checkout.json"></auto-visualizer>
+```
+
+The `<style>` in the first example keeps the page still while the chart loads. Leave it out and the chart sizes itself once it has drawn. The version in the address keeps a published page on the release you tested; the snippets here name the current one.
 
 To try a machine without a page, paste it into [the playground](https://auto-visualizer.vercel.app/play). It needs no account, and nothing is sent to a server.
 

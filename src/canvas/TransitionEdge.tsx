@@ -4,12 +4,12 @@ import { use } from "react"
 
 import { cn } from "@/lib/utils"
 
-import { branchName, eventName, guardLabel, shorten } from "./geometry"
+import { branchName, eventName, guardLabel, roundedPath, shorten } from "./geometry"
 import { markReach } from "./figure"
 import { SIZE } from "./layout"
 import { CHANGE_COLOR, CanvasContext, dimmed } from "./canvas-context"
 
-import type { Point, TransitionFlowEdge } from "./layout"
+import type { TransitionFlowEdge } from "./layout"
 import type { StateGraphEdge } from "@/machine/graph"
 import type { EdgeProps } from "@xyflow/react"
 
@@ -22,28 +22,6 @@ function travelOf(fired: ReadonlySet<string>): number {
   const known = travels.get(fired) ?? ++travelled
   travels.set(fired, known)
   return known
-}
-
-/** An orthogonal polyline with rounded corners. */
-function roundedPath(points: ReadonlyArray<Point>, radius = 8): string {
-  const [first, ...rest] = points
-  if (first === undefined) return ""
-  let d = `M ${first.x} ${first.y}`
-  rest.forEach((point, i) => {
-    const prev = points[i]
-    const next = rest[i + 1]
-    if (prev === undefined || next === undefined) {
-      d += ` L ${point.x} ${point.y}`
-      return
-    }
-    const inLen = Math.hypot(point.x - prev.x, point.y - prev.y)
-    const outLen = Math.hypot(next.x - point.x, next.y - point.y)
-    const r = Math.min(radius, inLen / 2, outLen / 2)
-    const before = { x: point.x - ((point.x - prev.x) / inLen) * r, y: point.y - ((point.y - prev.y) / inLen) * r }
-    const after = { x: point.x + ((next.x - point.x) / outLen) * r, y: point.y + ((next.y - point.y) / outLen) * r }
-    d += ` L ${before.x} ${before.y} Q ${point.x} ${point.y} ${after.x} ${after.y}`
-  })
-  return d
 }
 
 const KIND_ICON = { after: ClockIcon, done: CircleCheckIcon, error: CircleXIcon } as const

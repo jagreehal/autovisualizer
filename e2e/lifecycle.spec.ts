@@ -336,11 +336,16 @@ test.describe("The element's lifecycle", () => {
       page,
       baseURL,
       `<auto-visualizer id="plain" definition='${machine([])}'></auto-visualizer>
-       <auto-visualizer id="coloured" definition='${machine(["color:#2f7fd1"])}'></auto-visualizer>`
+       <auto-visualizer id="coloured" definition='${machine(["color:#2f7fd1"])}'></auto-visualizer>
+       <auto-visualizer id="finished" definition='{"id":"pay","initial":"cart","states":{"cart":{"type":"final"}}}'></auto-visualizer>`
     )
     const cart = (id: string) => page.locator(`#${id}`).getByRole("group", { name: "cart", exact: true })
     const ring = (id: string) => page.locator(`#${id} [data-ring]`)
     await expect(ring("plain")).toHaveCSS("outline-width", "4px")
+    // A final's fill and icon say what it is, so the outline says it is active.
+    await expect(ring("finished")).toHaveCSS("outline-width", "4px")
+    const accent = await ring("finished").evaluate((mark) => getComputedStyle(mark).outlineColor)
+    await expect(cart("finished")).toHaveCSS("border-top-color", accent)
     // The page shows between the state's own colour and the ring.
     await expect(ring("coloured")).toHaveCSS("outline-width", "3px")
     await expect(ring("coloured")).toHaveCSS("outline-offset", /^1(\.5)?px$/)
@@ -353,7 +358,8 @@ test.describe("The element's lifecycle", () => {
       const at = new DOMPoint(x + width, 0).matrixTransform(tip.getScreenCTM() ?? undefined)
       return (state.getBoundingClientRect().left - at.x) / (tip.getScreenCTM()?.a ?? 1)
     })
-    expect(gap).toBeCloseTo(4.5, 0)
+    // A 1.5px border is drawn 1px wide on a screen with one pixel to the px.
+    expect(Math.abs((gap ?? NaN) - 4.5)).toBeLessThan(0.6)
 
     await cart("plain").click()
     await expect(cart("plain")).toHaveCSS("outline-style", "dashed")

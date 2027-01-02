@@ -81,6 +81,21 @@ test.describe("<auto-visualizer> links and SVG export", () => {
     expect(failure).toContain(`"NO_SUCH_EVENT" isn't accepted in state "off"`)
   })
 
+  test("exports the page's colours as they are, with no page to read them from", async ({ page, baseURL }) => {
+    await docsPage(
+      page,
+      baseURL,
+      `<style>:root { --brand: rebeccapurple }</style>
+       <auto-visualizer id="branded" style="height: 300px" colors='{"on":"var(--brand)"}'>
+         <script type="application/json">${TOGGLE_JSON}</script></auto-visualizer>`
+    )
+    const chart = page.locator("#branded")
+    await expect(chart.getByRole("group", { name: "off", exact: true })).toBeVisible()
+    const svg = await chart.evaluate((element: Exporting) => element.toAnimatedSvg({ title: "Toggle" }))
+    expect(svg).toContain("color-mix(in oklab, rgb(102, 51, 153) 18%")
+    expect(svg).not.toContain("--brand")
+  })
+
   test("a click queued during an export meets the state the chart shows", async ({ page, baseURL }) => {
     // One-way: a click meant for the shown "closed" would be rejected if it ran in the export's final "open". Code,
     // not a definition: the worker's round trips keep the export in the queue while the click arrives.

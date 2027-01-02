@@ -149,6 +149,33 @@ export function shorten(points: ReadonlyArray<Point>, start: number, end: number
   return [...pull(points[0], points[1], start), ...points.slice(1, -1), ...pull(points.at(-1), points.at(-2), end)]
 }
 
+/** A point in a path, to a tenth of a pixel. */
+const at = ({ x, y }: Point) => `${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`
+
+/** An orthogonal line through `points` as an SVG path, its corners rounded. */
+export function roundedPath(points: ReadonlyArray<Point>, radius = 8): string {
+  const [first, ...rest] = points
+  if (first === undefined) return ""
+  /** The point `by` px from `from` on the way to `to`. */
+  const towards = (from: Point, to: Point, by: number) => {
+    const part = by / (Math.hypot(to.x - from.x, to.y - from.y) || 1)
+    return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
+  }
+  return [
+    `M${at(first)}`,
+    ...rest.map((point, i) => {
+      const [prev, next] = [points[i], rest[i + 1]]
+      if (prev === undefined || next === undefined) return `L${at(point)}`
+      const room = Math.min(
+        Math.hypot(point.x - prev.x, point.y - prev.y),
+        Math.hypot(next.x - point.x, next.y - point.y)
+      )
+      const r = Math.min(radius, room / 2)
+      return `L${at(towards(point, prev, r))} Q${at(point)} ${at(towards(point, next, r))}`
+    })
+  ].join(" ")
+}
+
 /** Ids of a state and its ancestors, the state first. */
 export function ancestry(id: string, parents: ReadonlyMap<string, string>): Array<string> {
   const parent = parents.get(id)

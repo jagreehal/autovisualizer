@@ -262,8 +262,6 @@
 [data-figure] {
   --sc-figure-fill: color-mix(in oklab, var(--sc-figure) 22%, var(--sc-canvas));
   --sc-figure-fg: color-mix(in oklab, var(--sc-figure) 20%, var(--sc-node-fg));
-  --sc-figure-gap: color-mix(in oklab, var(--sc-figure) 0%, var(--sc-canvas));
-  --sc-figure-ring: color-mix(in oklab, var(--sc-figure) 0%, var(--sc-active));
 }
 [data-figure="rect"] {
   --sc-figure: var(--autoviz-shape-rect);
