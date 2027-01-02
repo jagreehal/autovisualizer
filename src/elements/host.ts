@@ -26,10 +26,12 @@ const MIN_HEIGHT = 240
 export const MAX_HEIGHT = 720
 
 /** The canvas height that shows `chart` at the zoom it opens at (fitted, never above 100%), in a `width`-wide element. */
-function fitHeight(chart: Size, width: number, size: ChartSize) {
+export function fitHeight(chart: Size, width: number, size: ChartSize) {
   const zoom = openingZoom(chart, { width, height: MAX_HEIGHT }, EMBED_INSET, 1, size)
-  return chart.height * zoom + EMBED_INSET.top + EMBED_INSET.bottom
+  const height = chart.height * zoom + EMBED_INSET.top + EMBED_INSET.bottom
+  return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, height))
 }
+
 /**
  * Whether the page gives the element a height of its own. page.ts sizes it by --autoviz-fit only when the page
  * doesn't; set that to 1px for a moment and see whether the element follows. Restored before the browser paints.
@@ -45,6 +47,5 @@ export function pageSetsHeight(element: HTMLElement) {
 
 /** Sizes the element to its chart, plus `below` px of bar and caption. page.ts reads it when the page sets no height. */
 export function fitTo(element: HTMLElement, chart: Size, width: number, size: ChartSize, below: number) {
-  const canvas = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, fitHeight(chart, width, size)))
-  element.style.setProperty("--autoviz-fit", `${Math.round(canvas + below)}px`)
+  element.style.setProperty("--autoviz-fit", `${Math.round(fitHeight(chart, width, size) + below)}px`)
 }

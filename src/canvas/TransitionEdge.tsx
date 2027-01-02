@@ -4,7 +4,7 @@ import { use } from "react"
 
 import { cn } from "@/lib/utils"
 
-import { guardLabel, shorten } from "./geometry"
+import { branchName, eventName, guardLabel, shorten } from "./geometry"
 import { SIZE } from "./layout"
 import { CHANGE_COLOR, CanvasContext, dimmed } from "./canvas-context"
 
@@ -125,7 +125,7 @@ export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) 
           type="button"
           disabled={!canSend}
           aria-label={[
-            edge.branch === undefined ? edge.label : `${edge.label} (branch ${edge.branch})`,
+            branchName(edge),
             count === undefined ? undefined : `taken ${count.toLocaleString()} times`,
             change === undefined ? undefined : `${change} in this change`,
             isTaken ? "on the replayed path" : undefined
@@ -166,7 +166,7 @@ export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) 
         >
           <span className="flex items-center justify-center gap-1.5">
             <PillIcon edge={edge} sendable={canSend} />
-            {edge.label}
+            {eventName(edge)}
             {count !== undefined && (
               <span
                 aria-hidden

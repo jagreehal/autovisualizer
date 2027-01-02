@@ -6,7 +6,7 @@
  * Past the first event it follows one region at a time. The canvas plans again from wherever each event lands.
  * Search whole configurations if the plan itself has to be exact.
  */
-import { allStates, parentsOf } from "../machine/graph"
+import { allStates, parentsOf, wayOf } from "../machine/graph"
 import { eventsOf, staysPut } from "../machine/reach"
 
 import { ancestry } from "./geometry"
@@ -30,7 +30,6 @@ export function routeTo(
     if (state.kind === "parallel") return state.children.flatMap((child) => landings(child.id))
     return state.initial === undefined ? [id] : landings(state.initial)
   }
-  const wayOf = (edge: StateGraphEdge) => `${edge.id.slice(0, edge.id.lastIndexOf(":"))} ${edge.branch}`
   /** Where taking `edge` from `from` leaves the machine: there, and at the start of any region entered along with it. */
   const entering = (from: string, edge: StateGraphEdge): Array<string> => {
     const already = new Set(ancestry(from, parents))

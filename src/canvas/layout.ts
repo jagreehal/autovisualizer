@@ -7,7 +7,7 @@
  * states, so no pill covers another pill, a state or a line.
  */
 import { figureOf, figureSize, lineEnd } from "./figure"
-import { chipLabel, chipsOf, guardLabel, FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
+import { eventName, chipLabel, chipsOf, guardLabel, FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
 
 import type { Change } from "./diff"
 import type { Chip, Fonts, Size } from "./geometry"
@@ -209,7 +209,7 @@ export const countWidth = (count: number | undefined) =>
 // +6: both 2px borders plus a little slack for sub-pixel rounding.
 const pillWidth = (edge: StateGraphEdge, count: number | undefined) =>
   Math.max(
-    textWidth(edge.label, measuring.pill) + pillIconWidth(edge) + countWidth(count),
+    textWidth(eventName(edge), measuring.pill) + pillIconWidth(edge) + countWidth(count),
     // The condition sits on a line of its own under the event, so a long one widens the label only past the event.
     guardWidth(edge)
   ) +

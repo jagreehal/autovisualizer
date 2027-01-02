@@ -45,7 +45,8 @@ test.describe("The element's lifecycle", () => {
             paid: { type: "final" }
           }
         }),
-        ['{"type":"PAY"}']
+        ['{"type":"PAY"}'],
+        300
       )
     await pageWith(page, baseURL, snippet("cart") + snippet("review"))
     const charts = page.locator("auto-visualizer")

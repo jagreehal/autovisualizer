@@ -72,6 +72,15 @@ describe("toSvg", () => {
     expect(toSvg(laidout, [off, on], { title: "Toggle" })).toBe(toSvg(laidout, [off, on], { title: "Toggle" }))
   })
 
+  it("numbers an event's choices, as the chart does", () => {
+    const numbered = edges.map((flow, i) =>
+      flow.data ? { ...flow, data: { ...flow.data, edge: { ...flow.data.edge, branch: i + 1 } } } : flow
+    )
+    const svg = toSvg({ ...laidout, edges: numbered }, [off], { title: "Toggle" })
+    expect(svg).toContain('fill="var(--sc-pill)">1</text>')
+    expect(svg).toContain('fill="var(--sc-pill)">2</text>')
+  })
+
   it("draws a still image for one frame, with the active state ringed", () => {
     const svg = toSvg(laidout, [off], { title: "Toggle" })
     expect(svg).not.toContain("@keyframes")

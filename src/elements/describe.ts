@@ -2,26 +2,12 @@
  * A statechart in words: what a reader who can't see the drawing, a search engine or a model gets in its place. One
  * sentence of summary, then a line per state with where each of its events leads.
  */
+import { eventName } from "../canvas/geometry"
+import { pathsOf } from "../machine/graph"
 import { staysPut, unreachableStates } from "../machine/reach"
 import { plural } from "../lib/text"
 
 import type { MachineGraph, StateGraphEdge, StateGraphNode } from "../machine/graph"
-
-/** Every state under `root`, with its path of keys from the machine: `payment.processing`. */
-export function pathsOf(root: StateGraphNode) {
-  const paths = new Map<string, string>()
-  const states: Array<StateGraphNode> = []
-  const visit = (state: StateGraphNode, path: string) => {
-    for (const child of state.children) {
-      const childPath = path === "" ? child.key : `${path}.${child.key}`
-      paths.set(child.id, childPath)
-      states.push(child)
-      visit(child, childPath)
-    }
-  }
-  visit(root, "")
-  return { paths, states }
-}
 
 const KIND = {
   atomic: "",
@@ -35,7 +21,7 @@ const KIND = {
 function transition(edge: StateGraphEdge, name: (id: string) => string, restarts: boolean) {
   const when = edge.guard === undefined ? "" : ` when ${edge.guard}`
   const to = restarts ? "starts it again" : edge.source === edge.target ? "stays here" : `goes to ${name(edge.target)}`
-  return `${edge.label}${when} ${to}`
+  return `${eventName(edge)}${when} ${to}`
 }
 
 /** The innermost of the `active` states, read from the machine: a state's id needn't start with its parent's. */

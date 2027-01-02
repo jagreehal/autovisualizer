@@ -16,9 +16,9 @@ Press **Paste**, paste a machine over the one there and press **Draw** (⌘+Ente
 
 ## Read the chart
 
-- **Step through it.** Click an event to send it, or a state to be taken there. Undo takes back the last event, and reset starts over. You fire invoked actors and timers yourself: `done: deploy` or `after 30000ms` are events like any other.
+- **Step through it.** Click an event to send it, or a state to be taken there. Undo takes back the last event, and reset starts over. You fire invoked actors and timers yourself: `done: deploy` or `after 30000ms` are events like any other. When a state runs one actor twice, the label adds the id you gave it, `done: authenticate (card)`, or its number, `done: authenticate (#2)`.
 - **Paths.** The paths button lists the fewest events from the start to each state, and walks the one you choose.
-- **Guard branches.** Literal targets in transition functions are drawn as dashed, numbered branches, each with the condition it is taken under (`[attempts >= 2]`, `[else]`). A state whose function computes its target is flagged, since the chart can't show where it goes.
+- **Guard branches.** Literal targets in transition functions are drawn as dashed, numbered branches, each with the condition it is taken under (`[attempts >= 2]`, `[else]`). Guarded transitions written for one event are numbered too when two of them go to the same state. A state whose function computes its target is flagged, since the chart can't show where it goes.
 - **Problems flagged.** States the machine can never be in are marked, and counted at the top. That covers states that lead only to each other, and a state whose one way in is an event the states inside always handle first.
 - **Outcomes at a glance.** Final states draw green. Tag a final state `error` or `failure` (`tags: ["error"]`) and it draws red.
 - **Flowchart shapes.** Tag a state `shape:<name>` to draw it as a flowchart shape, using Mermaid's names: `rect`, `rounded`, `stadium`, `subroutine`, `cylinder`, `circle`, `diamond`, `hexagon`, `parallelogram` or `trapezoid`. Add `color:<hex or name>` to wash it in a colour (`tags: ["shape:diamond", "color:#6b71a8"]`), or colour every state of a shape from your CSS with `--autoviz-shape-<name>`. A state's own colour wins over its shape's. Untagged states keep the rounded box.
@@ -29,7 +29,7 @@ All of this works the same in a chart on your own page. See [Embed a statechart]
 
 **Export** has what goes on a page:
 
-- **Copy embed**: the HTML for the chart, with the machine as data. Events you have sent come along as its walkthrough.
+- **Copy embed**: the HTML for the chart, with the machine as data and a height that suits it in a page of text. Events you have sent come along as its walkthrough.
 - **SVG image**: the chart as it stands.
 - **Animated SVG**: every step since the last reset, once you have sent an event.
 

@@ -143,7 +143,8 @@ async function expectReadable(page: Page) {
     .hover()
   expect(await failing(chart("plain")), "a transition under the pointer").toEqual([])
   await chart("plain").getByRole("button", { name: "Fit to screen" }).hover()
-  expect(await failing(chart("plain")), "a control under the pointer").toEqual([])
+  // Once its colour has faded in.
+  await expect.poll(() => failing(chart("plain")), "a control under the pointer").toEqual([])
 
   await chart("stepped").getByRole("group", { name: "failed", exact: true }).focus()
   await page.keyboard.press("ArrowLeft")

@@ -6,7 +6,7 @@ const PORT = 3100
 const baseURL = process.env.BASE_URL ?? `http://localhost:${PORT}`
 
 /** What runs in Firefox and WebKit: the element itself, and the page that shows it off. */
-const OTHER_ENGINES = /(lifecycle|landing)\.spec\.ts/
+const OTHER_ENGINES = /(lifecycle|landing|phone)\.spec\.ts/
 
 export default defineConfig({
   testDir: "./e2e",

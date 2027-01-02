@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
-import { activeLeaves, pathsOf } from "./describe"
+import { activeLeaves } from "./describe"
+import { pathsOf } from "../machine/graph"
 
 import type { Say } from "./labels"
 import type { MachineGraph } from "@/machine/graph"

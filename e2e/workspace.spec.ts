@@ -137,7 +137,7 @@ export const door = createMachine({
     await visualizer.pick("Export", "Copy embed")
     await expect(visualizer.notifications.getByText("Embed copied")).toBeVisible()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    expect(copied).toContain("<auto-visualizer>")
+    expect(copied).toMatch(/<auto-visualizer style="display: flow-root; height: 240px">/)
     expect(copied).toContain("lamp")
   })
 

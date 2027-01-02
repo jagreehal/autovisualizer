@@ -5,7 +5,7 @@
  */
 import { RING, figureOf, outlinePath, tagColor, tintOutline } from "./figure"
 import { finalTone } from "./final-tone"
-import { chipLabel, chipsOf, guardLabel, SIZE, shorten } from "./geometry"
+import { eventName, chipLabel, chipsOf, guardLabel, SIZE, shorten } from "./geometry"
 import { DARK, LIGHT, LINE_WIDTH, RADIUS, contrasting } from "./palette"
 
 import type { Change } from "./diff"
@@ -246,14 +246,23 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
       }
     }
     const guard = guardLabel(edge)
+    const nameY = label.y + (guard === undefined ? label.height : SIZE.pillHeight) / 2
+    // The branch number leads the label, in the room the layout keeps for it.
+    const badgeX = label.x + SIZE.pillPadX + SIZE.diamond / 2
     pills.push(
       `<rect x="${n(label.x)}" y="${n(label.y)}" width="${n(label.width)}" height="${n(label.height)}" rx="${n(eventRadius)}" fill="var(--sc-pill)" stroke="${ink}" stroke-opacity="${change === undefined ? 0.6 : 1}"${dash}/>`,
+      ...(edge.branch === undefined
+        ? []
+        : [
+            `<rect x="${n(badgeX - 7)}" y="${n(nameY - 7)}" width="14" height="14" rx="3" transform="rotate(45 ${n(badgeX)} ${n(nameY)})" fill="var(--sc-pill-fg)"/>`,
+            text(badgeX, nameY, 10, "var(--sc-pill)", String(edge.branch), "middle")
+          ]),
       text(
-        label.x + label.width / 2,
-        label.y + (guard === undefined ? label.height : SIZE.pillHeight) / 2,
+        label.x + label.width / 2 + (edge.branch === undefined ? 0 : SIZE.diamond / 2 + 3),
+        nameY,
         14,
         "var(--sc-pill-fg)",
-        edge.label,
+        eventName(edge),
         "middle",
         struck(edge.id)
       ),

@@ -195,13 +195,27 @@ export const chipsOf = (state: StateGraphNode): Array<Chip> => [
 ]
 export const chipLabel = (chip: Chip) => (chip.text === "" ? chip.kind : `${chip.kind} ${chip.text}`)
 
+/** An event as its label names it. */
+export const eventName = ({ label, actor }: StateGraphEdge) =>
+  actor?.twin === undefined ? label : `${label} (${actor.id ?? `#${actor.twin}`})`
+
+/** An event with the number its label carries, in words. */
+export const branchName = (edge: StateGraphEdge) =>
+  edge.branch === undefined ? eventName(edge) : `${eventName(edge)} (branch ${edge.branch})`
+
 const GUARD_LENGTH = 20
+const withoutContext = (guard: string) => guard.replaceAll(/\bcontext\./g, "")
+
+/** Whether an edge's label cuts its condition short. */
+export const isGuardCut = ({ guard }: StateGraphEdge) =>
+  guard !== undefined && withoutContext(guard).length > GUARD_LENGTH
+
 /**
  * An edge's condition as its label shows it: in brackets, without the `context.` every guard starts with, and cut
  * short when it still runs long. The whole condition is the label's description.
  */
 export function guardLabel(edge: StateGraphEdge) {
   if (edge.guard === undefined) return undefined
-  const short = edge.guard.replaceAll(/\bcontext\./g, "")
-  return `[${short.length > GUARD_LENGTH ? `${short.slice(0, GUARD_LENGTH - 1)}…` : short}]`
+  const short = withoutContext(edge.guard)
+  return `[${isGuardCut(edge) ? `${short.slice(0, GUARD_LENGTH - 1)}…` : short}]`
 }

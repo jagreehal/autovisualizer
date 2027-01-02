@@ -64,10 +64,14 @@ export const StateGraphEdge = Schema.Struct({
   /** JSON of the event that takes this edge; `undefined` for eventless (`always`) edges. */
   eventJson: Schema.UndefinedOr(Schema.String),
   label: Schema.String,
+  /** Which invoked actor finished or failed: the id it was given, and its number among those of its name when several. */
+  actor: Schema.optional(
+    Schema.Struct({ id: Schema.UndefinedOr(Schema.String), twin: Schema.UndefinedOr(Schema.Number) })
+  ),
   kind: EdgeKind,
   /** Target read from a transition function body rather than the config. */
   inferred: Schema.Boolean,
-  /** 1-based branch number when one transition function can go to several targets. */
+  /** 1-based branch number, when one event can go several ways that need telling apart. */
   branch: Schema.UndefinedOr(Schema.Number),
   /** The condition this target is taken under, read from the transition function: `context.n > 2`, or `else`. */
   guard: Schema.UndefinedOr(Schema.String)
@@ -182,6 +186,24 @@ export function describe(source: AnyStateNode, transition: AnyTransitionDefiniti
   }
 }
 
+/** Whether an invoked actor finishing or failing takes `transition`. Any other event can match an `actorId` of its own. */
+const isFromActor = ({ eventType }: AnyTransitionDefinition) =>
+  eventType === "xstate.done.actor" || eventType === "xstate.error.actor"
+
+/** The invoked actor `transition` answers. */
+function actorOf(source: AnyStateNode, transition: AnyTransitionDefinition): StateGraphEdge["actor"] {
+  if (!isFromActor(transition)) return undefined
+  const at = source.invoke.findIndex((invoke) => invoke.id === transition.matches?.actorId)
+  const invoked = source.invoke[at]
+  if (invoked === undefined) return undefined
+  const twins = source.invoke.filter((invoke) => invokeName(invoke) === invokeName(invoked))
+  return {
+    // XState makes one up from the state and the invoke's place in it, which changes as either does.
+    id: invoked.id === `${source.id}:${at}` ? undefined : invoked.id,
+    twin: twins.length > 1 ? twins.indexOf(invoked) + 1 : undefined
+  }
+}
+
 /** Every `@code` source inside a MachineJSON value. */
 function codeSources(value: Json | undefined): Array<string> {
   if (isJsonArray(value)) return value.flatMap(codeSources)
@@ -210,6 +232,13 @@ function slotFor(stateJson: Json | undefined, source: AnyStateNode, transition: 
     default:
       return field(field(stateJson, "on"), type)
   }
+}
+
+/** Which of its state's lists `transition` is written in: one for each event, whatever data it matches, delay and actor. */
+function listOf(transition: AnyTransitionDefinition): string {
+  const { eventType, matches } = transition
+  if (eventType === "xstate.after") return `${eventType} ${matches?.delay}`
+  return isFromActor(transition) ? `${eventType} ${matches?.actorId}` : String(eventType)
 }
 
 /** A target as it is written: one state, or several when a transition enters more than one region. */
@@ -275,9 +304,29 @@ export function transitionId(transition: AnyTransitionDefinition): string {
   return `${definition.source.id}:${transitionsOf(definition.source).indexOf(definition)}`
 }
 
+/** The id of the transition an edge is drawn for: see `transitionId`. */
+export const transitionOf = (edge: StateGraphEdge) => edge.id.slice(0, edge.id.lastIndexOf(":"))
+
+/** Names the one way out an edge belongs to. A way that enters several states has an edge for each. */
+export const wayOf = (edge: StateGraphEdge) => `${transitionOf(edge)} ${edge.branch}`
+
+/**
+ * Branch numbers, by edge id, for the edges of one event: given when two of its ways go to the same state, since their
+ * conditions alone may look the same once cut short.
+ */
+function numbersFor(edges: ReadonlyArray<StateGraphEdge>): Array<readonly [string, number]> {
+  const ways = [...new Set(edges.map(wayOf))]
+  const targets = new Set(edges.map((edge) => edge.target))
+  // A way goes to each of its states once, so a target left over is one that two ways share.
+  if (ways.length === 1 || edges.length === targets.size) return []
+  return edges.map((edge) => [edge.id, ways.indexOf(wayOf(edge)) + 1] as const)
+}
+
 /** `name` is the exported binding, used when the machine has no `id`. */
 export function toMachineGraph(machine: AnyStateMachine, name: string | undefined): MachineGraph {
   const edges: Array<StateGraphEdge> = []
+  /** The edges of each event, by the list it is written in. */
+  const events = new Map<string, Array<StateGraphEdge>>()
   const unresolved: Array<typeof UnresolvedTransition.Type> = []
   const branches: Array<typeof Branch.Type> = []
   // XState's own definition contract: transition functions appear as `@code` source text,
@@ -287,25 +336,35 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
     node.path.reduce<Json | undefined>((json, key) => field(field(json, "states"), key), definition)
 
   for (const source of allNodes(machine.root)) {
+    /** How many transitions have been read from each of the state's lists. */
+    const read = new Map<string, number>()
     transitionsOf(source).forEach((transition, index) => {
       const { kind, label } = describe(source, transition)
       const eventJson = kind === "always" ? undefined : JSON.stringify(eventFor(transition))
-      const push = (target: AnyStateNode, inferred: boolean, n: number, branch: number | undefined, guard?: string) =>
-        edges.push({
+      const list = listOf(transition)
+      const event = events.get(`${source.id} ${list}`) ?? []
+      events.set(`${source.id} ${list}`, event)
+      const push = (target: AnyStateNode, inferred: boolean, n: number, branch: number | undefined, guard?: string) => {
+        const edge: StateGraphEdge = {
           id: `${source.id}:${index}:${n}`,
           source: source.id,
           target: target.id,
           eventJson,
           label,
+          actor: actorOf(source, transition),
           kind,
           inferred,
           branch,
           guard
-        })
+        }
+        edges.push(edge)
+        event.push(edge)
+      }
 
       const slot = slotFor(stateJson(source), source, transition)
-      const beside = transitionsOf(source).filter((other) => describe(source, other).label === label)
-      const written = isJsonArray(slot) ? slot[beside.indexOf(transition)] : slot
+      const at = read.get(list) ?? 0
+      read.set(list, at + 1)
+      const written = isJsonArray(slot) ? slot[at] : slot
       const go = (targets: ReadonlyArray<AnyStateNode>, stays = false) => {
         const guard = guardIn(written)
         targets.forEach((target, n) => {
@@ -346,10 +405,11 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
     })
   }
 
+  const numbers = new Map([...events.values()].flatMap(numbersFor))
   return {
     id: machine.id || name || "machine",
     root: toNode(machine.root, stateJson),
-    edges,
+    edges: edges.map((edge) => ({ ...edge, branch: numbers.get(edge.id) ?? edge.branch })),
     unresolved,
     branches,
     definitionJson: JSON.stringify(definition, null, 2)
@@ -358,6 +418,22 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
 
 /** `state` and every state inside it, parents before their children. */
 export const allStates = (state: StateGraphNode): Array<StateGraphNode> => [state, ...state.children.flatMap(allStates)]
+
+/** Every state under `root`, with its path of keys from the machine: `payment.processing`. */
+export function pathsOf(root: StateGraphNode) {
+  const paths = new Map<string, string>()
+  const states: Array<StateGraphNode> = []
+  const visit = (state: StateGraphNode, path: string) => {
+    for (const child of state.children) {
+      const childPath = path === "" ? child.key : `${path}.${child.key}`
+      paths.set(child.id, childPath)
+      states.push(child)
+      visit(child, childPath)
+    }
+  }
+  visit(root, "")
+  return { paths, states }
+}
 
 /** Each state's parent, by id. The root has none. */
 export const parentsOf = (root: StateGraphNode): ReadonlyMap<string, string> =>

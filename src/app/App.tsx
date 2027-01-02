@@ -30,6 +30,7 @@ import { unreachableStates } from "@/machine/reach"
 import { autosave, forgetLink, initialDocument, LONG_LINK, saveFile, shareLink } from "@/storage/document"
 
 import { embedSnippet } from "./embed"
+import { useEmbedHeight } from "./embed-height"
 import { testSteps } from "./test-steps"
 import { useTheme } from "./theme"
 
@@ -189,6 +190,8 @@ export function App() {
     if (!initial.fromLink) void draw(text, initial.session).then((ok) => ok || setOpen(true))
   })
 
+  const height = useEmbedHeight(graph)
+
   // Follow the chart: what has been sent is what sharing, saving and copying work from.
   useEffect(() => {
     const element = chart.current
@@ -278,8 +281,11 @@ export function App() {
     [
       "Copy embed",
       stepped ? "html, with your steps" : "html",
-      ready,
-      () => graph && copied(embedSnippet(graph.definitionJson, sent, input), "Embed copied", "Paste it into any page.")
+      height !== undefined,
+      () =>
+        graph &&
+        height !== undefined &&
+        copied(embedSnippet(graph.definitionJson, sent, height, input), "Embed copied", "Paste it into any page.")
     ],
     ["SVG image", ".svg", run.length > 0, () => void exportSvg(false)],
     ["Animated SVG", stepped ? ".svg" : "send an event first", stepped, () => void exportSvg(true)]
