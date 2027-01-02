@@ -37,6 +37,10 @@ The palette button lists the nine looks, and the menu stays open while you try t
 - **SVG image**: the chart as it stands.
 - **Animated SVG**: every step since the last reset, once you have sent an event.
 
+## Connect an assistant
+
+**Connect** has what an assistant needs to draw charts itself: a link that adds the MCP server to Claude, the address and commands for other clients, and the command that installs the skills. See [Agents](agents.md#connect-the-mcp-server).
+
 ## Share a session
 
 **Copy share link**, in the **More** menu, copies a link that carries the whole session: the code, the machine on show, its input, the events sent and the look. The link's hash starts with `#s1=`. Older `#code=` links still open. Sharing does not change the address bar.

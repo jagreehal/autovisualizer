@@ -7,6 +7,7 @@ import {
   MoonIcon,
   PaletteIcon,
   PlayIcon,
+  PlugIcon,
   SunIcon,
   XIcon
 } from "lucide-react"
@@ -17,6 +18,7 @@ import { diffGraphs } from "@/canvas/diff"
 import { layout } from "@/canvas/layout"
 import { themeOn } from "@/canvas/palette"
 import { toSvg } from "@/canvas/svg"
+import { Connect } from "@/components/Connect"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -26,6 +28,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toaster } from "@/components/ui/sonner"
 import { Textarea } from "@/components/ui/textarea"
 import checkoutExample from "@/examples/checkout.ts?raw"
@@ -128,9 +131,12 @@ export function App() {
   const chart = useRef<Chart>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const graph = drawn?.machines[drawn.at]
+  /** Counts what is typed: a draw that began at an earlier count leaves the newer text in the box alone. */
+  const edits = useRef(0)
 
   /** Draw `source`, and keep it. What can't be read says why, and the chart before it stays. */
   const draw = async (source: string, session?: Session, fileName?: string) => {
+    const began = edits.current
     const result = await runtime.runPromise(
       codeFrom(source, fileName).pipe(
         Effect.flatMap((code) =>
@@ -151,12 +157,13 @@ export function App() {
     const { code, machines } = result.success
     // A file that was converted is kept as the code it became, which needs no file name to be read again.
     const kept = fileName === undefined ? source : code
-    setText(kept)
-    autosave(kept)
+    if (edits.current === began) {
+      setText(kept)
+      autosave(kept)
+    }
     // Run, so this browser's now: a reload opens it from the autosave, not from the link it came by.
     // A comparison isn't autosaved, so its link stays and a reload opens it again.
     if (session?.base === undefined) forgetLink()
-    setOpen(false)
     setRun([])
     setDrawn((before) => ({
       key: (before?.key ?? 0) + 1,
@@ -174,17 +181,24 @@ export function App() {
     return true
   }
 
+  /** Close the box on what was drawn from it, unless more has been typed. */
+  const closeAt = (began: number) => (ok: boolean) => {
+    if (ok && edits.current === began) setOpen(false)
+  }
+
   /** Draw what is in the box: a link's code picks up where its author was, unless it has been changed since. */
   const drawText = () => {
     // Asked for, so no longer waiting, whatever comes of it.
     setPending(false)
-    void draw(text, pending && text === initial.session.code ? initial.session : undefined)
+    void draw(text, pending && text === initial.session.code ? initial.session : undefined).then(closeAt(edits.current))
   }
 
   /** Draw something else in place of what is here, with a way back. */
   const replace = async (next: string, what: string, fileName?: string) => {
     const previous = text
+    const close = closeAt(edits.current)
     if (!(await draw(next, undefined, fileName))) return
+    close(true)
     toast(what, { action: { label: "Undo", onClick: () => void draw(previous) } })
   }
 
@@ -328,14 +342,23 @@ export function App() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <header className="flex min-h-12 shrink-0 items-center gap-1 border-b px-3 text-sm">
-        <a href="/" aria-label="Autovisualizer home" className="mr-2 flex size-8 shrink-0 items-center justify-center">
+        <a
+          href="/"
+          aria-label="Autovisualizer home"
+          className="mr-2 flex size-8 shrink-0 items-center justify-center max-[22rem]:hidden"
+        >
           <img src="/favicon.svg" alt="" className="size-5" />
         </a>
         {drawn !== undefined && drawn.machines.length > 1 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label={`Machine: ${graph?.id}`} className="font-semibold">
-                {graph?.id} <ChevronDownIcon className="opacity-60" />
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Machine: ${graph?.id}`}
+                className="min-w-0 shrink font-semibold"
+              >
+                <span className="truncate">{graph?.id}</span> <ChevronDownIcon className="opacity-60" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -376,6 +399,21 @@ export function App() {
               {items(exports)}
             </DropdownMenuContent>
           </DropdownMenu>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="ghost">
+                <PlugIcon /> <span className={label}>Connect</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              aria-label="Connect an assistant"
+              collisionPadding={8}
+              className="max-h-(--radix-popover-content-available-height) w-[min(30rem,var(--radix-popover-content-available-width))] overflow-y-auto"
+            >
+              <Connect />
+            </PopoverContent>
+          </Popover>
           <input
             ref={fileInput}
             type="file"
@@ -463,6 +501,7 @@ export function App() {
               autoCapitalize="off"
               autoCorrect="off"
               onChange={(event) => {
+                edits.current += 1
                 setText(event.target.value)
                 // Typed here, so the reader's own; a link's code is kept once it has been run.
                 if (!pending) autosave(event.target.value)

@@ -23,11 +23,21 @@ test.describe("Accessibility, by axe", () => {
       expect(await violations(page)).toEqual([])
     })
 
-    test(`the playground passes in ${scheme}, with its code open and closed`, async ({ visualizer, page }) => {
+    test(`the playground passes in ${scheme}, with its code and its Connect panel open and closed`, async ({
+      visualizer,
+      page
+    }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await visualizer.goto()
       await expect(visualizer.canvas.state("idle")).toBeVisible()
       expect(await violations(page)).toEqual([])
+      await page.getByRole("button", { name: "Connect" }).click()
+      await expect(page.getByRole("link", { name: "Add to Claude" })).toBeVisible()
+      // Its colours are its own once it has faded in.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+      expect(await violations(page)).toEqual([])
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
       await visualizer.openCode()
       expect(await violations(page)).toEqual([])
     })

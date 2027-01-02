@@ -13,7 +13,7 @@
 - [Docs sites](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/docs-sites.md): Untested starting recipes for Docusaurus, VitePress, Astro Starlight and MkDocs Material.
 - [READMEs, issues and pull requests](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/readme-and-prs.md): SVG and animated SVG images where scripts don't run.
 - [GitHub Action](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/action.md): Reviewing machine changes in pull requests, with inputs, outputs and the command line.
-- [Agents](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/agents.md): WebMCP tools on a page, and the `show-statechart` MCP tool.
+- [Agents](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/agents.md): how to connect the MCP server and install the skills, the `show-statechart` tool, and WebMCP tools on a page.
 - [Playground](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/playground.md): Pasting a machine, share links and exports.
 - [Security](https://raw.githubusercontent.com/jagreehal/autovisualizer/main/docs/security.md): What runs where, Content Security Policy and self-hosting.
 
