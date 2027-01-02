@@ -12,7 +12,7 @@ import { fontsOn, parseSize } from "@/canvas/geometry"
 import { layout } from "@/canvas/layout"
 import { diffGraphs } from "@/canvas/diff"
 import { colorsByState, countsByEdge, takenEdges } from "@/canvas/overlay"
-import { presetCss, themeOn } from "@/canvas/palette"
+import { presetCss, resolved, themeOn } from "@/canvas/palette"
 import { sourceLinks } from "@/canvas/source"
 import { toSvg } from "@/canvas/svg"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -592,11 +592,12 @@ export default function Statechart({
         title: options.title ?? `${graph.id} statechart`,
         stepMs: options.stepMs,
         changes: diffed?.changes,
+        colors: resolved(colorsByState(graph, colors), anchor.current),
         theme: themeOn(element, dark ? "dark" : "light", look, anchor.current)
       })
     }
     return attach(element, { toAnimatedSvg })
-  }, [graph, index, runtime, serially, events, startOn, walkthrough, replayNow, dark, look, diffed])
+  }, [graph, index, runtime, serially, events, startOn, walkthrough, replayNow, dark, look, diffed, colors])
 
   // A deep link followed on the page already showing the chart moves it too. go() writes the hash with
   // replaceState, which fires no hashchange, so stepping doesn't loop back here.

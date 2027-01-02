@@ -35,7 +35,24 @@ The code may import `xstate`, `@xstate/effect` and `effect`. It runs in a Web Wo
 
 ## A machine as data
 
-Give a chart an XState MachineJSON definition (from Stately or `machineToJSON`) in `<script type="application/json">`, and it is drawn and stepped on the page with no worker. It works on a page opened from disk and in sandboxed iframes, where a chart written as code can't start its worker. Several charts can share one definition, each with its own walkthrough:
+Give a chart an XState MachineJSON definition (from Stately or `machineToJSON`) in `<script type="application/json">`, and it is drawn and stepped on the page with no worker. It works on a page opened from disk and in sandboxed iframes, where a chart written as code can't start its worker.
+
+```html
+<auto-visualizer>
+  <script type="application/json">
+    {
+      "id": "toggle",
+      "initial": "off",
+      "states": {
+        "off": { "on": { "TOGGLE": { "target": "on" } } },
+        "on": { "on": { "TOGGLE": { "target": "off" } } }
+      }
+    }
+  </script>
+</auto-visualizer>
+```
+
+Several charts can share one definition, each with its own walkthrough:
 
 ```html
 <script type="application/json" id="checkout">{ "id": "checkout", "initial": "cart", "states": { … } }</script>

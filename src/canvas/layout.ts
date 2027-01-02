@@ -51,7 +51,7 @@ export interface TransitionEdgeData extends Record<string, unknown> {
   readonly points: ReadonlyArray<Point>
   /** How much to shorten each end while its state is active, so the line stops at the ring. */
   readonly rings: { readonly source: number; readonly target: number }
-  /** Whether each end's state has an outline of its own colour, which an active ring stands apart from. */
+  /** Whether each end's state keeps its outline when active, with the ring standing apart from it: see `RING`. */
   readonly apart: { readonly source: boolean; readonly target: boolean }
   readonly label: Point & { readonly width: number; readonly height: number }
 }
@@ -360,7 +360,7 @@ export async function layout(
     const size = { width: box.width ?? 0, height: box.height ?? 0 }
     return {
       ...lineEnd(figureOf(state.tags), { x: box.x, y: box.y, ...size }, point),
-      apart: state.kind === "final" || tagColor(state.tags) !== undefined
+      apart: tagColor(state.tags) !== undefined || unreachable.has(stateId)
     }
   }
   const edges = graph.edges.flatMap((edge): Array<TransitionFlowEdge> => {

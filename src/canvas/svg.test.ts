@@ -70,6 +70,57 @@ const off = { active: ["toggle", "toggle.off"], caption: "start" }
 const on = { active: ["toggle", "toggle.on"], caption: "TOGGLE" }
 
 describe("toSvg", () => {
+  it("keeps the exported SVG well-formed when a description includes terminal colour codes", () => {
+    const nodes = laidout.nodes.map((node): StateFlowNode =>
+      node.data.state.id === "toggle.off"
+        ? { ...node, data: { ...node.data, lines: ["Status: \u001b[32mready\u001b[0m"] } }
+        : node
+    )
+    const svg = toSvg({ ...laidout, nodes }, [off], { title: "Toggle" })
+
+    expect(svg).toContain("ready")
+    expect(svg.includes("\u001b")).toBe(false)
+  })
+
+  it("escapes a page colour used as a group outline", () => {
+    const root = state("toggle", { x: 0, y: 0 }, { width: 400, height: 220 })
+    const groupId = "s:group"
+    const group = {
+      ...root,
+      id: groupId,
+      parentId: root.id,
+      data: { ...root.data, isRoot: false, state: { ...root.data.state, id: "group", key: "group" } }
+    }
+    const children = laidout.nodes.slice(1).map((node) => ({ ...node, parentId: groupId }))
+    const svg = toSvg({ ...laidout, nodes: [root, group, ...children] }, [off], {
+      title: "Toggle",
+      colors: new Map([["group", 'red /* "warm" & bright */']])
+    })
+    expect(svg.includes('stroke="red /* &quot;warm&quot; &amp; bright */"')).toBe(true)
+  })
+
+  it("strikes a removed parallel group's name without striking its PARALLEL badge", () => {
+    const root = state("toggle", { x: 0, y: 0 }, { width: 400, height: 220 })
+    const group: StateFlowNode = {
+      ...root,
+      id: "s:group",
+      parentId: root.id,
+      data: {
+        ...root.data,
+        isRoot: false,
+        state: { ...root.data.state, id: "group", key: "group", kind: "parallel" }
+      }
+    }
+    const svg = toSvg({ nodes: [root, group], edges: [] }, [off], {
+      title: "Toggle",
+      changes: new Map([["group", "removed"]])
+    })
+    const header = svg.match(/<text[^>]*>(?:(?!<\/text>).)*PARALLEL<\/tspan><\/text>/)?.[0]
+    expect(header).toBeDefined()
+    expect(header).not.toMatch(/<text[^>]*text-decoration="line-through"/)
+    expect(header).toMatch(/<tspan[^>]*text-decoration="line-through"[^>]*>group<\/tspan>/)
+  })
+
   it("is deterministic: the same chart and frames give the same bytes", () => {
     expect(toSvg(laidout, [off, on], { title: "Toggle" })).toBe(toSvg(laidout, [off, on], { title: "Toggle" }))
   })
@@ -93,11 +144,24 @@ describe("toSvg", () => {
 
   it("stops lines at the ring of the state that is active", () => {
     // TOGGLE runs from 120 to 260 at y 90: `off` is its source, `on` its target.
-    expect(toSvg(laidout, [off], { title: "Toggle" })).toContain('d="M123.8 90 L260 90"')
-    expect(toSvg(laidout, [on], { title: "Toggle" })).toContain('d="M120 90 L256.3 90"')
+    expect(toSvg(laidout, [off], { title: "Toggle" })).toContain('d="M123.8 90 L259.3 90"')
+    expect(toSvg(laidout, [on], { title: "Toggle" })).toContain('d="M120.8 90 L256.3 90"')
     const both = toSvg(laidout, [off, on], { title: "Toggle" })
-    expect(both).toContain('d="M123.8 90 L260 90"')
-    expect(both).toContain('d="M120 90 L256.3 90"')
+    expect(both).toContain('d="M123.8 90 L259.3 90"')
+    expect(both).toContain('d="M120.8 90 L256.3 90"')
+  })
+
+  it("ends the start arrow at the outside of an inactive state's stroke", () => {
+    const svg = toSvg(laidout, [on], {
+      title: "Toggle",
+      theme: { scheme: "light", colors: {}, lineWidth: 4, radius: 0 }
+    })
+    const arrow =
+      /<g transform="translate\(([\d.]+) 82\)"[^>]*><circle cx="5" r="4"\/><path[^>]*\/><path d="M[\d.]+ -4\.5L([\d.]+) 0L/.exec(
+        svg
+      )
+    // The initial state's left edge is x=28 and its 4px stroke is centred there.
+    expect(Number(arrow?.[1]) + Number(arrow?.[2])).toBe(26)
   })
 
   it("adds 3px to the active outline in an animated SVG with wider lines", () => {
@@ -133,7 +197,7 @@ describe("toSvg", () => {
       theme: { scheme: "light", colors: {}, lineWidth: 3 }
     })
     // The ring extends 4.5px beyond the outer half of the 3px state stroke.
-    expect(svg).toMatch(/d="M118 90 L274 90"[^>]*marker-end=/)
+    expect(svg).toMatch(/d="M119.5 90 L274 90"[^>]*marker-end=/)
   })
 
   it("keeps the added outline visible on an active state in a comparison", () => {
@@ -141,7 +205,7 @@ describe("toSvg", () => {
       title: "Toggle",
       changes: new Map([["toggle.off", "added"]])
     })
-    expect(svg).toMatch(/fill="var\(--sc-active-fill\)" stroke="var\(--sc-added\)"/)
+    expect(svg).toMatch(/fill="color-mix\(in oklab, var\(--sc-added\) 18%[^"]*" stroke="var\(--sc-added\)"/)
     expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="10.5"/)
     // The canvas shows between the two colours.
     expect(svg).toContain('stroke="var(--sc-canvas)" stroke-width="4.5"')
@@ -156,6 +220,25 @@ describe("toSvg", () => {
     const gapStrokeWidth = /stroke="var\(--sc-canvas\)" stroke-width="([\d.]+)"/.exec(svg)?.[1]
     // The state's own line covers the first 3px.
     expect((Number(gapStrokeWidth) - 3) / 2).toBe(1.5)
+  })
+
+  it("caps the outline of a page-coloured shape at the same width as the live chart", () => {
+    const nodes = laidout.nodes.map((node): StateFlowNode => {
+      if (node.data.state.id !== "toggle.off") return node
+      return {
+        ...node,
+        width: 180,
+        height: 90,
+        data: { ...node.data, state: { ...node.data.state, tags: ["shape:diamond"] } }
+      }
+    })
+    const svg = toSvg({ nodes, edges: [] }, [off], {
+      title: "Toggle",
+      colors: new Map([["toggle.off", "rebeccapurple"]]),
+      theme: { scheme: "light", colors: {}, lineWidth: 4 }
+    })
+    const diamond = svg.match(/<path[^>]*fill="color-mix\(in oklab, rebeccapurple 18%[^>]*>/)?.[0]
+    expect(diamond).toContain('stroke-width="2"')
   })
 
   it("animates several frames, and holds the last one for readers who ask for less motion", () => {
@@ -281,5 +364,76 @@ describe("toSvg", () => {
     expect(svg).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="90" height="40" rx="10" fill="var\(--sc-final-fill\)"/)
     // The active ring follows the rect shape's outline.
     expect(svg).toMatch(/<g class="r0"[^>]*><path d="M/)
+  })
+
+  describe("draws what the live chart does", () => {
+    const order = toMachineGraph(
+      createMachine({
+        id: "order",
+        initial: "waiting",
+        states: {
+          waiting: { description: "For the customer", after: { 1000: { target: "failed" } } },
+          paid: { type: "final" },
+          failed: { type: "final", tags: ["error"] }
+        }
+      }),
+      undefined
+    )
+    const draw = (active: string, colors?: ReadonlyMap<string, string>) => {
+      const nodes = [order.root, ...order.root.children].map((found, i): StateFlowNode => ({
+        id: `s:${found.id}`,
+        type: "state",
+        position: i === 0 ? { x: 0, y: 0 } : { x: 28 + i * 100, y: 74 },
+        width: i === 0 ? 500 : 90,
+        height: i === 0 ? 220 : 72,
+        parentId: i === 0 ? undefined : `s:${order.root.id}`,
+        data: {
+          state: found,
+          machineId: "order",
+          isRoot: i === 0,
+          isInitial: found.key === "waiting",
+          isRegion: false,
+          isUnreachable: found.key === "paid",
+          hasUnresolved: false,
+          lines: found.description === undefined ? [] : [found.description]
+        }
+      }))
+      const moved = edges.slice(0, 1).flatMap((flow) => {
+        const edge = order.edges[0]
+        return flow.data === undefined || edge === undefined ? [] : [{ ...flow, data: { ...flow.data, edge } }]
+      })
+      return toSvg({ nodes, edges: moved }, [{ active: ["order", `order.${active}`], caption: "start" }], {
+        title: "Order",
+        colors
+      })
+    }
+
+    it("gives an active final one outline, and keeps its fill", () => {
+      const svg = draw("failed")
+      expect(svg).toContain('stroke="var(--sc-active)" stroke-width="7.5"')
+      expect(svg).toContain('fill="none" stroke="var(--sc-active)" stroke-width="1.5"')
+      expect(svg).not.toContain('stroke="var(--sc-canvas)" stroke-width="4.5"')
+      expect(svg).toContain('fill="var(--sc-error-final-fill)"')
+    })
+
+    it("marks a failed final with a cross, a timer with a clock and an unreachable state with a warning", () => {
+      const svg = draw("waiting")
+      expect(svg).toContain("M15 9l-6 6M9 9l6 6")
+      expect(svg).toContain("M12 6v6l4 2")
+      expect(svg).toContain('fill="var(--sc-warn)"')
+    })
+
+    it("writes a state's description and points the start arrow at its ring", () => {
+      const svg = draw("waiting")
+      expect(svg).toContain(">For the customer</text>")
+      // The state's left edge is at 128; the arrow's tip is at 124.2, outside its ring.
+      expect(svg).toContain('<g transform="translate(102 82)"')
+      expect(svg).toContain("L22.3 0L")
+    })
+
+    it("washes a state in the colour the page gave it, escaped", () => {
+      const svg = draw("waiting", new Map([["order.waiting", 'red" onload="x']]))
+      expect(svg).toContain("color-mix(in oklab, red&quot; onload=&quot;x 18%")
+    })
   })
 })

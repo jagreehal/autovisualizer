@@ -15,12 +15,12 @@ import { cn } from "@/lib/utils"
 
 import {
   RING,
+  FIGURE_LINE,
   SELECTED,
   figureOf,
   markReach,
-  outlineInset,
   outlinePath,
-  ringReach,
+  startArrow,
   tagColor,
   tintOutline
 } from "./figure"
@@ -80,27 +80,21 @@ interface InitialMarkerProps {
 
 /** The dot-and-arrow that marks a parent's initial state: its tip on the state's outline, or on the mark around it. */
 function InitialMarker({ figure, width, height, mark }: InitialMarkerProps) {
-  // Near the top of a box; a quarter of the way down a shape, where its left side faces the arrow.
-  const y = figure === undefined ? 8 : height / 4
-  const inset = outlineInset(figure, "left", y, width, height)
-  const reach = markReach(ringReach(figure, "left", y, width, height), mark)
-  // Clear of the mark, it moves out while that keeps the dot inside the parent, then the arrow shortens.
-  const shift = Math.min(reach, inset)
-  const tip = 26 - (reach - shift)
+  const { x, y, length } = startArrow(figure, { width, height }, (ring) => markReach(ring, mark))
   // A box places its content inside its border.
-  const border = figure === undefined ? "var(--state-border, var(--sc-line-width))" : "0px"
+  const border = figure === undefined ? "var(--sc-line-width)" : "0px"
   return (
     <svg
       aria-label="initial state"
       className="absolute overflow-visible text-sc-edge"
-      style={{ left: `calc(${inset - shift - 26}px - ${border})`, top: y - 5 }}
+      style={{ left: `calc(${x}px - ${border})`, top: y - 5 }}
       width="28"
       height="10"
       viewBox="0 0 28 10"
     >
       <circle cx="5" cy="5" r="4" fill="currentColor" />
-      <path d={`M5 5 H${tip - 6}`} fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d={`M${tip - 7} 0.5 L${tip} 5 L${tip - 7} 9.5 z`} fill="currentColor" />
+      <path d={`M5 5 H${length - 6}`} fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d={`M${length - 7} 0.5 L${length} 5 L${length - 7} 9.5 z`} fill="currentColor" />
     </svg>
   )
 }
@@ -138,12 +132,13 @@ interface Paint {
 
 /** A shaped state's colours as CSS values: its outline is an SVG path, not a border. */
 function figurePaint(
-  isUnreachable: boolean,
+  /** The outline of a state nothing reaches; undefined when something does. */
+  warnBorder: string | undefined,
   color: string | undefined,
   finalKind: FinalTone | undefined,
   isActive: boolean
 ): Paint {
-  if (isUnreachable) return { fill: "var(--sc-warn-fill)", stroke: "var(--sc-warn-border)", fg: "var(--sc-warn-fg)" }
+  if (warnBorder !== undefined) return { fill: "var(--sc-warn-fill)", stroke: warnBorder, fg: "var(--sc-warn-fg)" }
   if (color !== undefined) {
     const { backgroundColor, borderColor, color: fg } = tint(color)
     return { fill: backgroundColor, stroke: borderColor, fg }
@@ -151,23 +146,20 @@ function figurePaint(
   // Below the state's own colours, the theme's `--autoviz-shape-<name>` (see styles.css) wins.
   const base =
     finalKind === "errorFinal"
-      ? { fill: "var(--sc-error-final-fill)", stroke: "var(--sc-error-final-border)", fg: "var(--sc-error-final-fg)" }
+      ? { fill: "var(--sc-error-final-fill)", border: "var(--sc-error-final-border)", fg: "var(--sc-error-final-fg)" }
       : finalKind === "final"
-        ? { fill: "var(--sc-final-fill)", stroke: "var(--sc-final-border)", fg: "var(--sc-final-fg)" }
+        ? { fill: "var(--sc-final-fill)", border: "var(--sc-final-border)", fg: "var(--sc-final-fg)" }
         : {
             fill: isActive ? "var(--sc-active-fill)" : "var(--sc-node)",
-            stroke: isActive ? "var(--sc-active)" : "var(--sc-node-border)",
+            border: "var(--sc-node-border)",
             fg: "var(--sc-node-fg)"
           }
   return {
     fill: `var(--sc-figure-fill, ${base.fill})`,
-    stroke: `var(--sc-figure, ${base.stroke})`,
+    stroke: isActive ? "var(--sc-active)" : `var(--sc-figure, ${base.border})`,
     fg: `var(--sc-figure-fg, ${base.fg})`
   }
 }
-
-/** How far off a state its dashed selection line stands: clear of the active ring, if it has one. */
-const selectedGap = (active: boolean) => (active ? SELECTED.ringedGap : SELECTED.gap)
 
 interface FigureOutlineProps {
   readonly figure: Figure
@@ -176,52 +168,38 @@ interface FigureOutlineProps {
   readonly paint: Paint
   readonly dashed: boolean
   readonly active: boolean
-  /** The outline has a colour of its own, whatever the theme. */
-  readonly ownColor: boolean
-  readonly selected: boolean
+  /** The outline keeps its own colour when active. */
+  readonly apart: boolean
+  /** A dashed line around the state, `gap` px off it. */
+  readonly around: { readonly stroke: string; readonly gap: number } | undefined
 }
 
 /** Drawn behind the state's content and never clipped, so badges, markers and rings stay visible. */
-function FigureOutline({ figure, width, height, paint, dashed, active, ownColor, selected }: FigureOutlineProps) {
+function FigureOutline({ figure, width, height, paint, dashed, active, apart, around }: FigureOutlineProps) {
   const outline = outlinePath(figure, 0, 0, width, height)
   return (
     <svg aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible">
       {/* Marks are strokes of the outline itself with the state drawn on top: the same distance off every side. */}
       <g fill="none" strokeLinejoin="round">
-        {selected && (
+        {around !== undefined && (
           <>
             <path
               d={outline}
-              stroke="var(--sc-node-fg)"
-              strokeOpacity={0.5}
-              strokeWidth={2 * (selectedGap(active) + SELECTED.width)}
+              stroke={around.stroke}
+              strokeWidth={2 * (around.gap + SELECTED.width)}
               strokeDasharray="6 4"
             />
-            <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * selectedGap(active)} />
+            <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * around.gap} />
           </>
         )}
-        {active && (
-          <>
-            {/* A colour the theme gives the shape sets --sc-figure-ring and --sc-figure-gap: see styles.css. */}
-            <path
-              d={outline}
-              stroke={ownColor ? "var(--sc-active)" : "var(--sc-figure-ring, transparent)"}
-              strokeWidth={2 * RING.reach}
-            />
-            <path d={outline} stroke="var(--sc-active)" strokeWidth={2 * RING.width} />
-            <path
-              d={outline}
-              stroke={ownColor ? "var(--sc-canvas)" : "var(--sc-figure-gap, transparent)"}
-              strokeWidth={2 * RING.gap}
-            />
-          </>
-        )}
+        {active && <path d={outline} stroke="var(--sc-active)" strokeWidth={2 * (apart ? RING.reach : RING.width)} />}
+        {active && apart && <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * RING.gap} />}
       </g>
       <path
         d={outlinePath(figure, 1, 1, width - 2, height - 2)}
         fill={paint.fill}
         stroke={paint.stroke}
-        strokeWidth={2}
+        style={{ strokeWidth: `min(var(--sc-line-width), ${FIGURE_LINE}px)` }}
         strokeDasharray={dashed ? "6 4" : undefined}
       />
     </svg>
@@ -239,7 +217,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
   const isSelected = selected === state.id
   const isParent = state.children.length > 0
   const figure = isParent ? undefined : figureOf(state.tags)
-  const ownColor = isUnreachable || color !== undefined || state.kind === "final"
+  const apart = isUnreachable || color !== undefined
   const decorations = (
     <>
       <Handle type="target" position={Position.Left} className="!invisible" />
@@ -249,7 +227,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
           figure={figure}
           width={width}
           height={height}
-          mark={{ active: !isParent && isActive, selected: !isParent && isSelected, apart: ownColor }}
+          mark={{ active: !isParent && isActive, selected: !isParent && isSelected, apart }}
         />
       )}
       {isUnreachable && (
@@ -268,6 +246,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
       )}
     </>
   )
+  const described = change === undefined ? undefined : `${change} in this change`
   const chips = chipsOf(state)
   // One state takes Tab; the arrow keys move between the rest.
   const reach = { tabIndex: cursor === state.id ? 0 : -1, "data-state": state.id } as const
@@ -287,6 +266,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
         {...(isRoot ? undefined : reach)}
         aria-label={state.key || machineId}
         aria-current={isActive || undefined}
+        aria-description={described}
         className={cn(
           "relative h-full w-full rounded-(--sc-group-radius)",
           isRoot ? "bg-transparent" : "border-(length:--sc-line-width) border-sc-parent-border bg-sc-parent",
@@ -307,7 +287,11 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
             )}
             style={{ height: SIZE.headerHeight }}
           >
-            <span className="truncate text-base font-semibold tracking-tight">{state.key}</span>
+            <span
+              className={cn("truncate text-base font-semibold tracking-tight", change === "removed" && "line-through")}
+            >
+              {state.key}
+            </span>
             {state.kind === "parallel" && <span className={tag}>parallel</span>}
           </div>
         )}
@@ -322,18 +306,21 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
 
   const finalKind = state.kind === "final" ? finalTone(state.tags) : undefined
   const lines = data.lines ?? []
-  const paint = figurePaint(isUnreachable, color, finalKind, isActive)
+  // Added, and nothing reaches it: the fill warns, and the outline says it is new.
+  const warnBorder = isUnreachable ? (change === undefined ? "var(--sc-warn-border)" : CHANGE_COLOR[change]) : undefined
+  // A name on its own sits in the middle; with more under it, they share a left edge.
+  const bare = chips.length === 0 && lines.length === 0
+  const canGo = canGoTo === state.id
+  const paint = figurePaint(warnBorder, color, finalKind, isActive)
   const tone = isUnreachable
-    ? "border-sc-warn-border bg-sc-warn-fill text-sc-warn-fg"
-    : color !== undefined
-      ? "border-2 [--state-border:2px]"
-      : finalKind === "errorFinal"
-        ? "border-sc-error-final-border bg-sc-error-final-fill text-sc-error-final-fg"
-        : finalKind === "final"
-          ? "border-sc-final-border bg-sc-final-fill text-sc-final-fg"
-          : isActive
-            ? "border-sc-active bg-sc-active-fill text-sc-node-fg"
-            : "border-sc-node-border bg-sc-node text-sc-node-fg"
+    ? "bg-sc-warn-fill text-sc-warn-fg"
+    : finalKind === "errorFinal"
+      ? "border-sc-error-final-border bg-sc-error-final-fill text-sc-error-final-fg"
+      : finalKind === "final"
+        ? "border-sc-final-border bg-sc-final-fill text-sc-final-fg"
+        : isActive
+          ? "bg-sc-active-fill text-sc-node-fg"
+          : "border-sc-node-border bg-sc-node text-sc-node-fg"
   return (
     <>
       {/* The active mark around a box, set out as RING in figure.ts. Outside the state, whose own outline is for focus. */}
@@ -344,7 +331,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
           className={cn(
             "pointer-events-none absolute inset-0 rounded-(--sc-radius) outline-sc-active outline-solid",
             // 1px under the state's own border, or clear of one with a colour of its own.
-            ownColor ? "outline-3 outline-offset-[1.5px]" : "outline-4 -outline-offset-1"
+            apart ? "outline-3 outline-offset-[1.5px]" : "outline-4 -outline-offset-1"
           )}
         />
       )}
@@ -353,28 +340,32 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
         {...reach}
         aria-label={state.key}
         aria-current={isActive || undefined}
-        aria-description={change === undefined ? undefined : `${change} in this change`}
+        aria-description={described}
         data-figure={figure}
         className={cn(
           "relative flex h-full w-full flex-col justify-center gap-1",
           figure === undefined
-            ? ["rounded-(--sc-radius) border-(length:--sc-line-width)", tone, change === "removed" && "border-dashed"]
+            ? [
+                "rounded-(--sc-radius) border-(length:--sc-line-width)",
+                color === undefined || isUnreachable ? tone : undefined,
+                isActive && !apart && "border-sc-active",
+                bare && "items-center",
+                change === "removed" && "border-dashed"
+              ]
             : "isolate items-center text-center",
           change === "removed" && "opacity-85",
           isDimmed && dimmed,
           // A click walks the simulation here.
-          canGoTo === state.id && "cursor-pointer",
+          canGo && "cursor-pointer",
           focus,
-          canGoTo === state.id &&
-            figure === undefined &&
-            "outline-2 outline-offset-2 outline-sc-active/60 outline-dashed",
+          canGo && figure === undefined && "outline-2 outline-offset-2 outline-sc-active/60 outline-dashed",
           figure === undefined && inspected
         )}
         style={
           figure === undefined
             ? {
                 paddingInline: SIZE.leafPadX,
-                ...(color === undefined || isUnreachable ? undefined : tint(color))
+                ...(isUnreachable ? { borderColor: warnBorder } : color === undefined ? undefined : tint(color))
               }
             : { paddingInline: SIZE.leafPadX, color: paint.fg }
         }
@@ -387,8 +378,17 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
             paint={paint}
             dashed={change === "removed"}
             active={isActive}
-            ownColor={ownColor}
-            selected={isSelected}
+            apart={apart}
+            around={
+              isSelected
+                ? {
+                    stroke: "color-mix(in oklab, var(--sc-node-fg) 50%, transparent)",
+                    gap: isActive ? SELECTED.ringedGap : SELECTED.gap
+                  }
+                : canGo
+                  ? { stroke: "color-mix(in oklab, var(--sc-active) 60%, transparent)", gap: SELECTED.gap }
+                  : undefined
+            }
           />
         )}
         {decorations}

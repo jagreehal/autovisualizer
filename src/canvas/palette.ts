@@ -150,6 +150,21 @@ export function themeOn(
   return { ...sizes, ...set, scheme, colors: { ...base[scheme], ...page?.colors } }
 }
 
+/** `colors` with the page's `var()`s replaced by what they are on `chart`: an exported SVG has no page to read them from. */
+export function resolved(colors: ReadonlyMap<string, string>, chart: Element | null): ReadonlyMap<string, string> {
+  if (chart === null) return colors
+  const probe = document.createElement("i")
+  chart.append(probe)
+  const style = getComputedStyle(probe)
+  const shown = [...colors].map(([id, color]) => {
+    if (!color.includes("var(")) return [id, color] as const
+    probe.style.color = color
+    return [id, style.color] as const
+  })
+  probe.remove()
+  return new Map(shown)
+}
+
 /** The theme as `chart` shows it, resolved: an exported SVG has no page to read a site's tokens from. */
 function painted(chart: Element) {
   const probe = document.createElement("i")
