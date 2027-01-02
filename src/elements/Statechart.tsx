@@ -47,6 +47,11 @@ import type { SimView } from "@/machine/simulate"
 // Written out, not imported: the embed typings are generated from this file alone.
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 export type JsonObject = { [key: string]: JsonValue }
+/** One of `details`: any JSON, with `undefined` for a part the page doesn't have. */
+export type DetailValue =
+  | JsonValue
+  | { text?: string | undefined; href?: string | undefined; copy?: boolean | string | undefined }
+  | { [key: string]: JsonValue | undefined }
 
 export interface WalkthroughStep {
   /** The event to send: its type, or the whole event when it carries data, `{"type":"xstate.done.actor.pay","output":42}`. */
@@ -218,12 +223,12 @@ interface StatechartProps {
    * gives a value its own words, a link and a copy button, each only if it is there. Set it as a property whenever something changes, as with `snapshot`. It is for the
    * reader: the chart's agent tools and exported images leave it out.
    */
-  details?: Record<string, JsonValue | undefined>
+  details?: Record<string, DetailValue | undefined>
   /**
    * The same for single states, by key or full id: `{"payment":{"took":"340ms","attempts":2}}`. A state with details
    * carries a mark, and lists them in a box beside it when a reader points at it, tabs to it or chooses it.
    */
-  stateDetails?: Record<string, Record<string, JsonValue | undefined>>
+  stateDetails?: Record<string, Record<string, DetailValue | undefined>>
 }
 
 /** One step of what `element.getRun()` gives: an event the machine took (none for the start) and where it left it. */

@@ -1,27 +1,35 @@
+import { Schema } from "effect"
 import { CheckIcon, CopyIcon, EllipsisIcon } from "lucide-react"
 import { Fragment, useEffect, useRef, useState } from "react"
 
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
-import { isJsonArray, isJsonObject, isString } from "@/machine/json"
+import { isString } from "@/machine/json"
 
 import type { Json } from "@/machine/json"
 
-/** What a page tells readers, by name. A page can set a value it doesn't have yet to undefined. */
-export type DetailValues = Readonly<Record<string, Json | undefined>>
+type Values = Readonly<Record<string, Json | undefined>>
+
+/** What a page tells readers, by name. A page can set what it doesn't have yet to undefined, in a value too. */
+export type DetailValues = Readonly<Record<string, Json | Values | undefined>>
+
+const isValues = Schema.is(Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Json)))
 
 export const hasDetails = (details: DetailValues) => Object.values(details).some((value) => value !== undefined)
 
 const SPELT_OUT = new Set(["text", "href", "copy"])
 
 /** What a value shows, where it links and what it copies: itself, or as `{ text, href, copy }` spells out. */
-function partsOf(value: Json): { readonly text: string; readonly href?: string; readonly copy?: string } | undefined {
+function partsOf(
+  value: Json | Values
+): { readonly text: string; readonly href?: string; readonly copy?: string } | undefined {
   if (isString(value)) return isWebAddress(value) ? { text: value, href: value } : { text: value }
-  if (isJsonArray(value) || !isJsonObject(value)) return { text: JSON.stringify(value) }
+  if (Array.isArray(value) || !isValues(value)) return { text: JSON.stringify(value) }
   const { text, href, copy } = value
   const link = isString(href) && isWebAddress(href) ? href : undefined
   const words = isString(text) && text.trim() !== "" ? text : link
-  if (words === undefined || !Object.keys(value).every((key) => SPELT_OUT.has(key))) return undefined
+  if (words === undefined || !Object.entries(value).every(([key, part]) => part === undefined || SPELT_OUT.has(key)))
+    return undefined
   if (href !== undefined && link === undefined) return undefined
   return {
     text: words,
@@ -58,9 +66,9 @@ function CopyButton({ name, text }: { readonly name: string; readonly text: stri
   )
 }
 
-function Value({ name, value }: { readonly name: string; readonly value: Json }) {
+function Value({ name, value }: { readonly name: string; readonly value: Json | Values }) {
   const parts = partsOf(value)
-  if (parts === undefined) return isJsonObject(value) ? <DetailTable details={value} /> : null
+  if (parts === undefined) return isValues(value) ? <DetailTable details={value} /> : null
   return (
     <>
       {parts.href === undefined ? (

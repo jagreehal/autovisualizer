@@ -174,7 +174,30 @@ const updates = actor.subscribe(show)
 // When the page is done with the run: stopFollowing() and updates.unsubscribe().
 ```
 
-- A value is any JSON. A web address becomes a link. Any other object is a table of its own, and a value set to `undefined` is left out.
+A machine on a server can name the trace it ran under. Read the trace id where the run starts, and keep it with the run: a later request, such as the one that streams updates, has a trace of its own. With [OpenTelemetry](https://opentelemetry.io), or a library built on it:
+
+```js
+import { trace } from "@opentelemetry/api"
+
+// Where the order starts, inside its span:
+order.traceId = trace.getActiveSpan()?.spanContext().traceId
+
+// In each update sent to the page:
+const { traceId } = order
+const href = `https://traces.example.com/${traceId}`
+const update = {
+  snapshot: order.actor.getPersistedSnapshot(),
+  details: { order: order.id, trace: traceId && { text: traceId, href, copy: true } }
+}
+```
+
+The page sets both as an update arrives, in place of the `snapshot` alone in [Follow a running machine](#follow-a-running-machine):
+
+```js
+updates.onmessage = (message) => Object.assign(chart, JSON.parse(message.data))
+```
+
+- A value is any JSON. A web address becomes a link. Any other object is a table of its own. What is `undefined` is left out, so a trace with no `href` yet shows its text.
 - Spell a value out as `{ text, href, copy }`, with only the parts you want. `href` makes the text a link. `copy: true` adds a button that copies the text, and `copy: "4bf92f3577b34da6a3ce929d0e0e4736"` copies something else, such as the whole of an id you show in short. The button needs a page served over HTTPS, and an iframe needs `allow="clipboard-write"`.
 - For details that don't change, the attributes are enough: `details='{"order":42}'` and `state-details='{"payment":{"took":"340ms"}}'`.
 - Long lists scroll: the table past 128px, or 40% of a short chart, and the box past 240px. Put what readers need first.
