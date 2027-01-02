@@ -7,14 +7,15 @@
  * states, so no pill covers another pill, a state or a line.
  */
 import { figureOf, figureSize, lineEnd } from "./figure"
-import { FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
+import { chipLabel, chipsOf, guardLabel, FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
 
 import type { Change } from "./diff"
-import type { Size } from "./geometry"
+import type { Chip, Fonts, Size } from "./geometry"
 
 import ELK from "elkjs/lib/elk.bundled.js"
 
-import { unreachableStates } from "@/machine/graph"
+import { unreachableStates } from "@/machine/reach"
+import { allStates, parentsOf } from "../machine/graph"
 
 import type { MachineGraph, StateGraphEdge, StateGraphNode } from "@/machine/graph"
 import type { Edge, Node } from "@xyflow/react"
@@ -40,6 +41,8 @@ export interface StateNodeData extends Record<string, unknown> {
   readonly hasUnresolved: boolean
   /** A shaped leaf's label, chips and description, centred in its bigger box. Absent: the whole box. */
   readonly content?: Size
+  /** The description, broken into the lines the layout measured. */
+  readonly lines?: ReadonlyArray<string>
 }
 
 export interface TransitionEdgeData extends Record<string, unknown> {
@@ -75,6 +78,12 @@ const SPACING = {
 /** React Flow ids must be non-empty; v6 gives an id-less machine root the id "". */
 export const flowId = (stateId: string) => `s:${stateId}`
 
+/**
+ * The fonts the layout being built measures with. Set as a layout starts measuring, which it finishes before it next
+ * awaits, so charts with different fonts on one page don't measure with each other's.
+ */
+let measuring: Fonts = FONT
+
 const context = document.createElement("canvas").getContext("2d")
 function textWidth(text: string, font: string): number {
   if (context === null) return text.length * 8
@@ -82,24 +91,36 @@ function textWidth(text: string, font: string): number {
   return Math.ceil(context.measureText(text).width)
 }
 
-const chipWidth = (src: string) => textWidth(`invoke ${src}`, FONT.chip) + 38
+const chipWidth = (chip: Chip) => textWidth(chipLabel(chip), measuring.chip) + 38
 
-/** A state's description as the lines it wraps to. */
-export const descriptionLines = (state: StateGraphNode) =>
-  wrap(state.description ?? "", SIZE.descriptionWidth, (line) => textWidth(line, FONT.description))
+const guardWidth = (edge: StateGraphEdge) => {
+  const label = guardLabel(edge)
+  return label === undefined ? 0 : textWidth(label, measuring.guard)
+}
+
+/** How wide a state's name, icon and chips are. */
+const labelWidth = (state: StateGraphNode) =>
+  Math.max(
+    textWidth(state.key, measuring.state) + (state.kind === "final" ? SIZE.finalIcon + 8 : 0),
+    ...chipsOf(state).map(chipWidth)
+  )
+
+/** A state's description as the lines it wraps to: as wide as the state is without it, where that is wider. */
+const descriptionLines = (state: StateGraphNode) =>
+  wrap(state.description ?? "", Math.max(SIZE.descriptionWidth, labelWidth(state)), (line) =>
+    textWidth(line, measuring.description)
+  )
 
 /** What a leaf's label, chips and description need, before a figure grows the box around them. */
 function contentSize(state: StateGraphNode) {
-  const icon = state.kind === "final" ? SIZE.finalIcon + 8 : 0
-  const chips = state.invokes.length * (SIZE.chipHeight + SIZE.chipGap)
+  const chips = chipsOf(state).length * (SIZE.chipHeight + SIZE.chipGap)
   const lines = descriptionLines(state)
   return {
     // +6: both 2px borders plus a little slack for sub-pixel rounding.
     width: Math.max(
       72,
-      textWidth(state.key, FONT.state) + icon + SIZE.leafPadX * 2 + 6,
-      ...state.invokes.map((src) => chipWidth(src) + SIZE.leafPadX * 2 + 6),
-      ...lines.map((line) => textWidth(line, FONT.description) + SIZE.leafPadX * 2 + 6)
+      labelWidth(state) + SIZE.leafPadX * 2 + 6,
+      ...lines.map((line) => textWidth(line, measuring.description) + SIZE.leafPadX * 2 + 6)
     ),
     height:
       SIZE.leafHeight + (chips > 0 ? chips + 4 : 0) + (lines.length > 0 ? lines.length * SIZE.descriptionLine + 8 : 0)
@@ -139,10 +160,10 @@ function toElkNode(state: StateGraphNode, placement: Placement): ElkNode {
   const held = pills.get(state.id) ?? []
   if (state.children.length === 0 && held.length === 0)
     return { id: flowId(state.id), ...leafSize(state), layoutOptions: layer }
-  const chips = state.invokes.length * (SIZE.chipHeight + SIZE.chipGap)
+  const chips = chipsOf(state).length * (SIZE.chipHeight + SIZE.chipGap)
   // Chevron + padding, plus the MACHINE / PARALLEL tags drawn after the name.
   const tags = (isRoot ? 1 : 0) + (state.kind === "parallel" ? 1 : 0)
-  const header = textWidth(state.key || machineId, FONT.parent) + 56 + tags * 72
+  const header = textWidth(state.key || machineId, measuring.parent) + 56 + tags * 72
   const headerHeight = isRoot && !rootHeader ? 0 : SIZE.headerHeight
   return {
     id: flowId(state.id),
@@ -183,11 +204,18 @@ const pillIconWidth = (edge: StateGraphEdge) =>
 
 /** The count a page passed for an edge, drawn as a chip after its label. */
 export const countWidth = (count: number | undefined) =>
-  count === undefined ? 0 : textWidth(count.toLocaleString(), FONT.count) + SIZE.countPadX * 2 + 6
+  count === undefined ? 0 : textWidth(count.toLocaleString(), measuring.count) + SIZE.countPadX * 2 + 6
 
 // +6: both 2px borders plus a little slack for sub-pixel rounding.
 const pillWidth = (edge: StateGraphEdge, count: number | undefined) =>
-  textWidth(edge.label, FONT.pill) + SIZE.pillPadX * 2 + pillIconWidth(edge) + countWidth(count) + 6
+  Math.max(
+    textWidth(edge.label, measuring.pill) + pillIconWidth(edge) + countWidth(count),
+    // The condition sits on a line of its own under the event, so a long one widens the label only past the event.
+    guardWidth(edge)
+  ) +
+  SIZE.pillPadX * 2 +
+  6
+const pillHeight = (edge: StateGraphEdge) => SIZE.pillHeight + (edge.guard === undefined ? 0 : SIZE.guardLine)
 
 const pillId = (edge: StateGraphEdge) => `p:${edge.id}`
 
@@ -203,35 +231,36 @@ const toElkEdges = (edge: StateGraphEdge, back: boolean): Array<ElkExtendedEdge>
   ]
 }
 
-function parentsOf(state: StateGraphNode): Array<readonly [string, string]> {
-  return state.children.flatMap((child) => [[child.id, state.id] as const, ...parentsOf(child)])
-}
-
-function indexStates(state: StateGraphNode): Array<readonly [string, StateGraphNode]> {
-  return [[flowId(state.id), state], ...state.children.flatMap(indexStates)]
-}
-
 /**
  * `rootHeader` false leaves out the machine's title bar, for compact embeds. `counts` widens the pills that show one.
  * `changes` marks a diff's removed states and transitions, which don't count when finding what can be reached.
+ * `fonts` are the ones the chart is drawn in, when a page's theme changes them.
  */
 export async function layout(
   graph: MachineGraph,
   direction: Direction,
   rootHeader = true,
   counts: ReadonlyMap<string, number> = new Map(),
-  changes: ReadonlyMap<string, Change> = new Map()
+  changes: ReadonlyMap<string, Change> = new Map(),
+  fonts: Fonts = FONT
 ): Promise<Laidout> {
   // Measure with the real fonts: load them explicitly, since nothing on the page may use them yet.
   // A font the page blocks (a Content Security Policy, offline) rejects; measure with the fallback stack.
-  await Promise.all(Object.values(FONT).map((font) => document.fonts.load(font).catch(() => [])))
-  const parents = new Map(parentsOf(graph.root))
-  const states = new Map(indexStates(graph.root))
+  await Promise.all(Object.values(fonts).map((font) => document.fonts.load(font).catch(() => [])))
+  measuring = fonts
+  const parents = parentsOf(graph.root)
+  const states = new Map(allStates(graph.root).map((state) => [flowId(state.id), state]))
+  // Measured before ELK is awaited, like everything else.
+  const texts = new Map(
+    [...states.values()]
+      .filter((state) => state.children.length === 0)
+      .map((state) => [state.id, { content: contentSize(state), lines: descriptionLines(state) }])
+  )
   const pills = new Map<string, Array<HeldPill>>()
   const back = new Set<string>()
   const loose: Array<ElkNode> = []
   for (const edge of graph.edges) {
-    const node = { id: pillId(edge), width: pillWidth(edge, counts.get(edge.id)), height: SIZE.pillHeight }
+    const node = { id: pillId(edge), width: pillWidth(edge, counts.get(edge.id)), height: pillHeight(edge) }
     const home = pillHome(edge, parents)
     if (home === undefined) {
       loose.push(node)
@@ -269,10 +298,7 @@ export async function layout(
     edges: graph.edges.flatMap((edge) => toElkEdges(edge, back.has(edge.id)))
   })
 
-  const unreachable = unreachableStates({
-    ...graph,
-    edges: graph.edges.filter((edge) => changes.get(edge.id) !== "removed")
-  })
+  const unreachable = unreachableStates(graph)
   const unresolved = new Set(graph.unresolved.map((u) => u.source))
 
   const flatten = (elkNode: ElkNode, parentId: string | undefined): Array<StateFlowNode> => {
@@ -298,7 +324,8 @@ export async function layout(
         isRegion: parent?.kind === "parallel",
         isUnreachable: unreachable.has(state.id) && changes.get(state.id) !== "removed",
         hasUnresolved: unresolved.has(state.id),
-        content: state.children.length === 0 && figureOf(state.tags) !== undefined ? contentSize(state) : undefined
+        content: figureOf(state.tags) === undefined ? undefined : texts.get(state.id)?.content,
+        lines: texts.get(state.id)?.lines
       }
     }
     return [node, ...(elkNode.children ?? []).flatMap((child) => flatten(child, elkNode.id))]

@@ -1,4 +1,5 @@
 import type { Direction, Point } from "./layout"
+import type { StateGraphEdge, StateGraphNode } from "@/machine/graph"
 
 /**
  * Sizes shared by the layout, the canvas and the SVG export: 20px state names and 14px
@@ -11,6 +12,8 @@ export const SIZE = {
   chipHeight: 24,
   chipGap: 6,
   pillHeight: 34,
+  /** The line a guarded transition's condition takes under its event. */
+  guardLine: 15,
   pillPadX: 14,
   diamond: 18,
   kindIcon: 14,
@@ -22,18 +25,41 @@ export const SIZE = {
   descriptionLine: 18
 } as const
 
-// The stacks match --font-sans and --font-mono in styles.css, so a blocked Geist measures with what renders.
-const SANS = `'Geist Variable', ui-sans-serif, system-ui, sans-serif`
-const MONO = `'Geist Mono Variable', ui-monospace, monospace`
+// The stacks match --sc-font and --sc-font-mono in styles.css, so a blocked Geist measures with what renders.
+const SANS = `"Geist Variable", ui-sans-serif, system-ui, sans-serif`
+const MONO = `"Geist Mono Variable", ui-monospace, monospace`
 
-export const FONT = {
-  state: `600 20px ${SANS}`,
-  parent: `600 16px ${SANS}`,
-  pill: `600 14px ${SANS}`,
-  chip: `500 12px ${MONO}`,
-  description: `400 13px ${SANS}`,
-  count: `600 12px ${MONO}`
-} as const
+/** The font each kind of label is drawn in, as canvas text measures it. */
+const fontsOf = (sans: string, mono: string) => ({
+  state: `600 20px ${sans}`,
+  parent: `600 16px ${sans}`,
+  pill: `600 14px ${sans}`,
+  chip: `500 12px ${mono}`,
+  guard: `500 11px ${mono}`,
+  description: `400 13px ${sans}`,
+  count: `600 12px ${mono}`
+})
+export type Fonts = ReturnType<typeof fontsOf>
+
+export const FAMILY = { sans: SANS, mono: MONO } as const
+export const FONT = fontsOf(SANS, MONO)
+
+const themed = new Map<string, Fonts>()
+/**
+ * The fonts in effect on `element`: the page's `--autoviz-font` and `--autoviz-font-mono`, or the defaults.
+ * The same families give the same object, so reading them on every render doesn't lay the chart out again.
+ */
+export function fontsOn(element: Element | null): Fonts {
+  if (element === null) return FONT
+  const style = getComputedStyle(element)
+  const sans = style.getPropertyValue("--sc-font").trim() || SANS
+  const mono = style.getPropertyValue("--sc-font-mono").trim() || MONO
+  if (sans === SANS && mono === MONO) return FONT
+  const key = `${sans}\n${mono}`
+  const fonts = themed.get(key) ?? fontsOf(sans, mono)
+  themed.set(key, fonts)
+  return fonts
+}
 
 export interface Size {
   readonly width: number
@@ -47,10 +73,8 @@ export interface Inset {
   readonly bottom: number
 }
 
-/** The space a chart is fitted to: clear of the breadcrumb above and the toolbars below. */
-export const EDITOR_INSET: Inset = { x: 32, top: 72, bottom: 84 }
-/** An embed has no breadcrumb. */
-export const EMBED_INSET: Inset = { ...EDITOR_INSET, top: 32 }
+/** The space a chart is fitted to: clear of the control bar below. */
+export const EMBED_INSET: Inset = { x: 32, top: 32, bottom: 84 }
 
 /** How far readers can zoom. A chart that opens smaller lowers the minimum to match. */
 export const ZOOM = { min: 0.1, max: 2.5 } as const
@@ -83,18 +107,12 @@ export function parseSize(raw: string | undefined): ChartSize {
 
 /** The zoom that keeps event labels readable. */
 const READABLE = 0.6
-/** The share of the chart's area that has to show at READABLE for the rest to overflow. */
-const MOST = 0.6
 
-/** The zoom an embed opens at. By default it holds READABLE while most of the chart shows there. */
+/** The zoom an embed opens at. By default the whole chart, or READABLE where that is larger. */
 export function openingZoom(chart: Size, area: Size, inset: Inset, max: number, size: ChartSize): number {
   if (size !== undefined && size !== "fit") return size
   const fit = fitScale(chart, area, inset, max)
-  if (size === "fit" || fit >= READABLE) return fit
-  const room = roomIn(area, inset)
-  const across = Math.min(1, room.width / (chart.width * READABLE))
-  const down = Math.min(1, room.height / (chart.height * READABLE))
-  return across * down >= MOST ? READABLE : Math.max(ZOOM.min, fit)
+  return size === "fit" ? fit : Math.max(READABLE, fit)
 }
 
 /** Where a chart sits at `zoom`: centred where it fits, from its start where it overflows. */
@@ -160,4 +178,30 @@ export function wrap(text: string, max: number, measure: (line: string) => numbe
     else lines.push(word)
   }
   return lines
+}
+
+/** What a state does, drawn as a row each under its name: on the way in, while there, on the way out. */
+export interface Chip {
+  readonly kind: "entry" | "invoke" | "exit"
+  readonly text: string
+}
+/** Each action once, however often it runs. */
+const once = (actions: ReadonlyArray<string>) => [...new Set(actions)].join(", ")
+
+export const chipsOf = (state: StateGraphNode): Array<Chip> => [
+  ...(state.entry === undefined ? [] : [{ kind: "entry" as const, text: once(state.entry) }]),
+  ...state.invokes.map((src) => ({ kind: "invoke" as const, text: src })),
+  ...(state.exit === undefined ? [] : [{ kind: "exit" as const, text: once(state.exit) }])
+]
+export const chipLabel = (chip: Chip) => (chip.text === "" ? chip.kind : `${chip.kind} ${chip.text}`)
+
+const GUARD_LENGTH = 20
+/**
+ * An edge's condition as its label shows it: in brackets, without the `context.` every guard starts with, and cut
+ * short when it still runs long. The whole condition is the label's description.
+ */
+export function guardLabel(edge: StateGraphEdge) {
+  if (edge.guard === undefined) return undefined
+  const short = edge.guard.replaceAll(/\bcontext\./g, "")
+  return `[${short.length > GUARD_LENGTH ? `${short.slice(0, GUARD_LENGTH - 1)}…` : short}]`
 }

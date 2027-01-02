@@ -5,128 +5,160 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Two layers of tokens: shadcn's UI tokens (a neutral theme), and statechart tokens
- * (--sc-*) for the canvas: a grey grid, shadowed states, light edges and grey pills. A page themes a chart with
+ * Two layers of tokens: shadcn's UI tokens for the toolbars and panels (--autoviz-background for --background), and statechart tokens
+ * (--sc-*) for the canvas: flat outlined states, squared event labels and one accent. A page themes a chart with
  * --autoviz-* on the element (--autoviz-active for --sc-active), which inherit into the shadow root, where each
  * --sc-* token reads its own.
  */
 :root,
 :host {
-  --radius: 0.5rem;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0 0 0);
-  --popover: oklch(0.99 0 0);
-  --popover-foreground: oklch(0 0 0);
-  --primary: oklch(0 0 0);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.94 0 0);
-  --secondary-foreground: oklch(0 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.44 0 0);
-  --accent: oklch(0.94 0 0);
-  --accent-foreground: oklch(0 0 0);
-  --destructive: oklch(0.63 0.19 23.03);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.92 0 0);
-  --input: oklch(0.94 0 0);
-  --ring: oklch(0 0 0);
+  /* Declared, so a theme can give both schemes in one value: light-dark(#fff, #111). */
+  color-scheme: light;
+  /* The corners of the controls around the chart. */
+  --radius: var(--autoviz-chrome-radius, 0.5rem);
+  --background: var(--autoviz-background, oklch(0.99 0.006 175));
+  --foreground: var(--autoviz-foreground, oklch(0.2 0.02 175));
+  --card: var(--autoviz-card, oklch(1 0 0));
+  --card-foreground: var(--autoviz-card-foreground, oklch(0.2 0.02 175));
+  --popover: var(--autoviz-popover, oklch(0.99 0.006 175));
+  --popover-foreground: var(--autoviz-popover-foreground, oklch(0.2 0.02 175));
+  --primary: var(--autoviz-primary, oklch(0.2 0.02 175));
+  --primary-foreground: var(--autoviz-primary-foreground, oklch(1 0 0));
+  --secondary: var(--autoviz-secondary, oklch(0.94 0.006 175));
+  --secondary-foreground: var(--autoviz-secondary-foreground, oklch(0.2 0.02 175));
+  --muted: var(--autoviz-muted, oklch(0.97 0.006 175));
+  --muted-foreground: var(--autoviz-muted-foreground, oklch(0.44 0.02 175));
+  --accent: var(--autoviz-accent, oklch(0.94 0.006 175));
+  --accent-foreground: var(--autoviz-accent-foreground, oklch(0.2 0.02 175));
+  --destructive: var(--autoviz-destructive, oklch(0.63 0.19 23.03));
+  --destructive-foreground: var(--autoviz-destructive-foreground, oklch(1 0 0));
+  --border: var(--autoviz-border, oklch(0.92 0.006 175));
+  --input: var(--autoviz-input, oklch(0.94 0.006 175));
+  --ring: var(--autoviz-ring, oklch(0.2 0.02 175));
 
   --shadow-xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
   --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 1px 2px -1px hsl(0 0% 0% / 0.18);
   --shadow-md: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 2px 4px -1px hsl(0 0% 0% / 0.18);
   --shadow-lg: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 4px 6px -1px hsl(0 0% 0% / 0.18);
 
-  /* Shadowed states, 1.5px lines at 3:1 contrast, one blue. */
-  --sc-canvas: var(--autoviz-canvas, #eff1f3);
-  --sc-grid: var(--autoviz-grid, #e6e9ec);
-  --sc-node: var(--autoviz-node, #dfe3e7);
-  --sc-node-fg: var(--autoviz-node-fg, #15151d);
-  --sc-node-border: var(--autoviz-node-border, #72758b);
-  --sc-parent: var(--autoviz-parent, #eff1f3);
-  --sc-parent-border: var(--autoviz-parent-border, #c9ced6);
-  --sc-parent-header: var(--autoviz-parent-header, #f7f8f9);
-  --sc-header: var(--autoviz-header, #dfe3e7);
-  --sc-pill: var(--autoviz-pill, #f4f5f7);
-  --sc-pill-fg: var(--autoviz-pill-fg, #15151d);
-  --sc-edge: var(--autoviz-edge, #868a9c);
-  /* Drawn under every edge so lines stay crisp where they cross the grid. */
-  --sc-casing: var(--autoviz-casing, #fdfdfe);
-  --sc-active: var(--autoviz-active, #005cde);
-  --sc-active-fill: var(--autoviz-active-fill, #dbe8fb);
-  --sc-final-fill: var(--autoviz-final-fill, #c9edbc);
-  --sc-final-border: var(--autoviz-final-border, #54b559);
-  /* A diff: what a change added, and what it removed. */
-  --sc-added: var(--autoviz-added, #2f9e44);
-  --sc-removed: var(--autoviz-removed, #d94c3d);
-  --sc-final-fg: var(--autoviz-final-fg, #0c2612);
-  --sc-error-final-fill: var(--autoviz-error-final-fill, #fadcd9);
-  --sc-error-final-border: var(--autoviz-error-final-border, #d94c3d);
-  --sc-error-final-fg: var(--autoviz-error-final-fg, #3b0a06);
-  --sc-warn: var(--autoviz-warn, #905900);
-  --sc-warn-fill: var(--autoviz-warn-fill, #fde283);
-  --sc-warn-border: var(--autoviz-warn-border, #da931e);
-  --sc-warn-fg: var(--autoviz-warn-fg, #2e1e00);
-  --sc-inferred: var(--autoviz-inferred, #b7791f);
-  --sc-status: var(--autoviz-status, #5d6072);
+  /* The chart's defaults: pine lines on a pale canvas, orchid for where the machine is. Same values in palette.ts. */
+  --sc-canvas: var(--autoviz-canvas, #f3f7f5);
+  --sc-canvas-fg: var(--autoviz-canvas-fg, var(--sc-auto-canvas-fg, #12302b));
+  --sc-node: var(--autoviz-node, #ffffff);
+  --sc-node-fg: var(--autoviz-node-fg, var(--sc-auto-node-fg, #12302b));
+  --sc-pill-fg: var(--autoviz-pill-fg, var(--sc-auto-pill-fg, #12302b));
+  --sc-node-border: var(--autoviz-node-border, #2f5d54);
+  --sc-edge: var(--autoviz-edge, #55786f);
+  --sc-active: var(--autoviz-active, #b0187f);
+  --sc-active-fg: var(--autoviz-active-fg, var(--sc-auto-active-fg, #ffffff));
+  --sc-active-fill: var(--autoviz-active-fill, color-mix(in oklab, var(--sc-active) 12%, var(--sc-node)));
+  --sc-grid: var(--autoviz-grid, color-mix(in oklab, var(--sc-edge) 18%, var(--sc-canvas)));
+  --sc-casing: var(--autoviz-casing, var(--sc-canvas));
+  --sc-parent: var(--autoviz-parent, var(--sc-canvas));
+  --sc-parent-border: var(--autoviz-parent-border, color-mix(in srgb, var(--sc-edge) 80%, var(--sc-canvas)));
+  --sc-parent-header: var(--autoviz-parent-header, transparent);
+  --sc-header: var(--autoviz-header, transparent);
+  --sc-pill: var(--autoviz-pill, var(--sc-canvas));
+  --sc-final-fill: var(--autoviz-final-fill, #e6f3c9);
+  --sc-final-border: var(--autoviz-final-border, #567e19);
+  --sc-final-fg: var(--autoviz-final-fg, #2b420a);
+  --sc-error-final-fill: var(--autoviz-error-final-fill, #ffe2d9);
+  --sc-error-final-border: var(--autoviz-error-final-border, #c8401f);
+  --sc-error-final-fg: var(--autoviz-error-final-fg, #5c1605);
+  --sc-added: var(--autoviz-added, #4a7d12);
+  --sc-removed: var(--autoviz-removed, #c8401f);
+  --sc-warn: var(--autoviz-warn, #875600);
+  --sc-warn-fill: var(--autoviz-warn-fill, #ffedb8);
+  --sc-warn-border: var(--autoviz-warn-border, #966700);
+  --sc-warn-fg: var(--autoviz-warn-fg, #4a3200);
+  --sc-inferred: var(--autoviz-inferred, #96590a);
+  --sc-status: var(--autoviz-status, #4f6b64);
+  /* Corners, in px. A state's stop at 14px, so lines still meet its outline. */
+  --sc-radius: min(var(--autoviz-radius, 10px), 14px);
+  --sc-event-radius: var(--autoviz-event-radius, 5px);
+  --sc-group-radius: var(--autoviz-group-radius, 14px);
+  /* The weight of outlines and transition lines; a line being shown off is 1px heavier. */
+  --sc-line-width: var(--autoviz-line-width, 1.5px);
+  /* How far back the parts the machine isn't in stand. */
+  --sc-dim-opacity: var(--autoviz-dim-opacity, 0.8);
+  --sc-shadow: var(--autoviz-shadow, 0 1px 2px 0 rgb(0 0 0 / 0.05));
+  /* Labels are measured in these, so the layout fits whatever a theme names. */
+  --sc-font: var(--autoviz-font, "Geist Variable", ui-sans-serif, system-ui, sans-serif);
+  --sc-font-mono: var(--autoviz-font-mono, "Geist Mono Variable", ui-monospace, monospace);
+}
+
+/*
+ * Text that stays readable on a background a theme changed: near-black on a light one, near-white on a dark one.
+ * Each is invalid, so unused, until the theme sets its background; the defaults keep their hand-picked text.
+ */
+@supports (color: oklch(from red l c h)) {
+  :root,
+  :host {
+    --sc-auto-canvas-fg: oklch(from var(--autoviz-canvas) clamp(0.24, (0.6 - l) * 1000, 0.95) 0.03 h);
+    --sc-auto-node-fg: oklch(from var(--autoviz-node) clamp(0.24, (0.6 - l) * 1000, 0.95) 0.03 h);
+    --sc-auto-pill-fg: oklch(from var(--autoviz-pill, var(--autoviz-canvas)) clamp(0.24, (0.6 - l) * 1000, 0.95) 0.03 h);
+    --sc-auto-active-fg: oklch(from var(--autoviz-active) clamp(0.24, (0.6 - l) * 1000, 0.95) 0.03 h);
+  }
 }
 
 .dark {
-  --background: oklch(0 0 0);
-  --foreground: oklch(1 0 0);
-  --card: oklch(0.14 0 0);
-  --card-foreground: oklch(1 0 0);
-  --popover: oklch(0.18 0 0);
-  --popover-foreground: oklch(1 0 0);
-  --primary: oklch(1 0 0);
-  --primary-foreground: oklch(0 0 0);
-  --secondary: oklch(0.25 0 0);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.23 0 0);
-  --muted-foreground: oklch(0.72 0 0);
-  --accent: oklch(0.32 0 0);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.69 0.2 23.91);
-  --destructive-foreground: oklch(0 0 0);
-  --border: oklch(0.26 0 0);
-  --input: oklch(0.32 0 0);
-  --ring: oklch(0.72 0 0);
+  color-scheme: dark;
+  --background: var(--autoviz-background, oklch(0.15 0.014 175));
+  --foreground: var(--autoviz-foreground, oklch(1 0 0));
+  --card: var(--autoviz-card, oklch(0.2 0.014 175));
+  --card-foreground: var(--autoviz-card-foreground, oklch(1 0 0));
+  --popover: var(--autoviz-popover, oklch(0.2 0.014 175));
+  --popover-foreground: var(--autoviz-popover-foreground, oklch(1 0 0));
+  --primary: var(--autoviz-primary, oklch(1 0 0));
+  --primary-foreground: var(--autoviz-primary-foreground, oklch(0.15 0.014 175));
+  --secondary: var(--autoviz-secondary, oklch(0.25 0.014 175));
+  --secondary-foreground: var(--autoviz-secondary-foreground, oklch(1 0 0));
+  --muted: var(--autoviz-muted, oklch(0.23 0.014 175));
+  --muted-foreground: var(--autoviz-muted-foreground, oklch(0.72 0.014 175));
+  --accent: var(--autoviz-accent, oklch(0.32 0.014 175));
+  --accent-foreground: var(--autoviz-accent-foreground, oklch(1 0 0));
+  --destructive: var(--autoviz-destructive, oklch(0.69 0.2 23.91));
+  --destructive-foreground: var(--autoviz-destructive-foreground, oklch(0.15 0.014 175));
+  --border: var(--autoviz-border, oklch(0.26 0.014 175));
+  --input: var(--autoviz-input, oklch(0.32 0.014 175));
+  --ring: var(--autoviz-ring, oklch(0.72 0.014 175));
 
-  --sc-canvas: var(--autoviz-canvas, #15151d);
-  --sc-grid: var(--autoviz-grid, #1c1c26);
-  --sc-node: var(--autoviz-node, #2e2f3c);
-  --sc-node-fg: var(--autoviz-node-fg, #f5f7f7);
-  --sc-node-border: var(--autoviz-node-border, #72758b);
-  --sc-parent: var(--autoviz-parent, #18181f);
-  --sc-parent-border: var(--autoviz-parent-border, #34353f);
-  --sc-parent-header: var(--autoviz-parent-header, #23242e);
-  --sc-header: var(--autoviz-header, #2e2f3c);
-  --sc-pill: var(--autoviz-pill, #1f2029);
-  --sc-pill-fg: var(--autoviz-pill-fg, #f5f7f7);
-  --sc-edge: var(--autoviz-edge, #72758b);
-  --sc-casing: var(--autoviz-casing, #15151d);
-  --sc-active: var(--autoviz-active, #63a3fc);
-  --sc-active-fill: var(--autoviz-active-fill, #13284a);
-  --sc-final-fill: var(--autoviz-final-fill, #14371c);
-  --sc-final-border: var(--autoviz-final-border, #2f7a3d);
-  --sc-added: var(--autoviz-added, #4cb963);
-  --sc-removed: var(--autoviz-removed, #e5675a);
-  --sc-final-fg: var(--autoviz-final-fg, #c9edbc);
-  --sc-error-final-fill: var(--autoviz-error-final-fill, #3a1410);
-  --sc-error-final-border: var(--autoviz-error-final-border, #c24a3c);
-  --sc-error-final-fg: var(--autoviz-error-final-fg, #fadcd9);
-  --sc-warn: var(--autoviz-warn, #f8b632);
-  --sc-warn-fill: var(--autoviz-warn-fill, #432b00);
-  --sc-warn-border: var(--autoviz-warn-border, #8a5a00);
-  --sc-warn-fg: var(--autoviz-warn-fg, #fde283);
-  --sc-inferred: var(--autoviz-inferred, #d9a441);
-  --sc-status: var(--autoviz-status, #9a9db0);
+  --sc-canvas: var(--autoviz-canvas, #0d1a17);
+  --sc-canvas-fg: var(--autoviz-canvas-fg, var(--sc-auto-canvas-fg, #e6f2ed));
+  --sc-node: var(--autoviz-node, #17302a);
+  --sc-node-fg: var(--autoviz-node-fg, var(--sc-auto-node-fg, #e6f2ed));
+  --sc-pill-fg: var(--autoviz-pill-fg, var(--sc-auto-pill-fg, #e6f2ed));
+  --sc-node-border: var(--autoviz-node-border, #6fa294);
+  --sc-edge: var(--autoviz-edge, #6b9185);
+  --sc-active: var(--autoviz-active, #ff8fd2);
+  --sc-active-fg: var(--autoviz-active-fg, var(--sc-auto-active-fg, #3a0628));
+  --sc-active-fill: var(--autoviz-active-fill, color-mix(in oklab, var(--sc-active) 30%, var(--sc-node)));
+  --sc-grid: var(--autoviz-grid, color-mix(in oklab, var(--sc-edge) 18%, var(--sc-canvas)));
+  --sc-casing: var(--autoviz-casing, var(--sc-canvas));
+  --sc-parent: var(--autoviz-parent, var(--sc-canvas));
+  --sc-parent-border: var(--autoviz-parent-border, color-mix(in srgb, var(--sc-edge) 80%, var(--sc-canvas)));
+  --sc-parent-header: var(--autoviz-parent-header, transparent);
+  --sc-header: var(--autoviz-header, transparent);
+  --sc-pill: var(--autoviz-pill, var(--sc-canvas));
+  --sc-final-fill: var(--autoviz-final-fill, #26360f);
+  --sc-final-border: var(--autoviz-final-border, #86b13a);
+  --sc-final-fg: var(--autoviz-final-fg, #dcefb0);
+  --sc-error-final-fill: var(--autoviz-error-final-fill, #43190d);
+  --sc-error-final-border: var(--autoviz-error-final-border, #e5714e);
+  --sc-error-final-fg: var(--autoviz-error-final-fg, #ffd9cc);
+  --sc-added: var(--autoviz-added, #86b13a);
+  --sc-removed: var(--autoviz-removed, #f0805c);
+  --sc-warn: var(--autoviz-warn, #f2b93b);
+  --sc-warn-fill: var(--autoviz-warn-fill, #3d2c05);
+  --sc-warn-border: var(--autoviz-warn-border, #c99522);
+  --sc-warn-fg: var(--autoviz-warn-fg, #ffe39a);
+  --sc-inferred: var(--autoviz-inferred, #dda24a);
+  --sc-status: var(--autoviz-status, #93b0a7);
 }
 
 @theme inline {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-sans: var(--sc-font);
+  --font-mono: var(--sc-font-mono);
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
@@ -155,6 +187,7 @@
   --color-ring: var(--ring);
 
   --color-sc-canvas: var(--sc-canvas);
+  --color-sc-canvas-fg: var(--sc-canvas-fg);
   --color-sc-node: var(--sc-node);
   --color-sc-node-fg: var(--sc-node-fg);
   --color-sc-node-border: var(--sc-node-border);
@@ -167,6 +200,7 @@
   --color-sc-pill-fg: var(--sc-pill-fg);
   --color-sc-edge: var(--sc-edge);
   --color-sc-active: var(--sc-active);
+  --color-sc-active-fg: var(--sc-active-fg);
   --color-sc-active-fill: var(--sc-active-fill);
   --color-sc-final-fill: var(--sc-final-fill);
   --color-sc-final-border: var(--sc-final-border);
@@ -179,6 +213,8 @@
   --color-sc-warn-border: var(--sc-warn-border);
   --color-sc-warn-fg: var(--sc-warn-fg);
   --color-sc-inferred: var(--sc-inferred);
+  --color-sc-added: var(--sc-added);
+  --color-sc-removed: var(--sc-removed);
   --color-sc-status: var(--sc-status);
 }
 
@@ -207,13 +243,25 @@
 }
 .react-flow__attribution a {
   color: var(--sc-status);
+  /* A target a finger can hit: 24px each way. */
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  padding-inline: 4px;
+  line-height: 24px;
+}
+/* Above the controls where they reach across to it. */
+@container (width < 28rem) {
+  .react-flow__panel.react-flow__attribution {
+    margin-bottom: 3.5rem;
+  }
 }
 
 /* A shaped state takes its shape's colour, `--autoviz-shape-<name>`, washed like a state colour.
    Unset, --sc-figure is invalid, so are the washes, and the state's own colours apply. */
 [data-figure] {
   --sc-figure-fill: color-mix(in oklab, var(--sc-figure) 22%, var(--sc-canvas));
-  --sc-figure-fg: color-mix(in oklab, var(--sc-figure) 40%, var(--sc-node-fg));
+  --sc-figure-fg: color-mix(in oklab, var(--sc-figure) 20%, var(--sc-node-fg));
 }
 [data-figure="rect"] {
   --sc-figure: var(--autoviz-shape-rect);
@@ -246,13 +294,86 @@
   --sc-figure: var(--autoviz-shape-trapezoid);
 }
 
-/* The pan tool: a hand over the empty canvas. */
-[data-tool="pan"] .react-flow__pane {
-  cursor: grab;
+/* Menus, popovers and tooltips fade in place for readers who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  [data-side] {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+  }
+}
+
+/* The event just sent travels its line once, then is gone. */
+.sc-travel {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-travel {
+    animation: sc-travel 500ms ease-in-out both;
+  }
+}
+@keyframes sc-travel {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
 }
 
 /* In an embed, a vertical swipe scrolls the page; two fingers still pan and zoom the chart.
    No pointer query: touch laptops report a fine pointer, and a mouse ignores touch-action. */
 [data-compact] .react-flow__pane {
   touch-action: pan-y !important;
+}
+
+/*
+ * Forced colours (Windows High Contrast): the reader's own palette, whatever the theme or preset. The browser repaints
+ * text and backgrounds itself but leaves SVG strokes and fills alone, so the tokens are set to system colours here.
+ * Where the machine is stays told apart without colour: its state keeps the thick outline.
+ */
+@media (forced-colors: active) {
+  :root,
+  :host,
+  [data-preset],
+  .dark {
+    --sc-canvas: Canvas !important;
+    --sc-canvas-fg: CanvasText !important;
+    --sc-node: Canvas !important;
+    --sc-node-fg: CanvasText !important;
+    --sc-pill-fg: CanvasText !important;
+    --sc-node-border: CanvasText !important;
+    --sc-edge: CanvasText !important;
+    --sc-active: Highlight !important;
+    --sc-active-fg: HighlightText !important;
+    --sc-active-fill: Canvas !important;
+    --sc-grid: GrayText !important;
+    --sc-casing: Canvas !important;
+    --sc-parent: Canvas !important;
+    --sc-parent-border: CanvasText !important;
+    --sc-pill: Canvas !important;
+    --sc-final-fill: Canvas !important;
+    --sc-final-border: CanvasText !important;
+    --sc-final-fg: CanvasText !important;
+    --sc-error-final-fill: Canvas !important;
+    --sc-error-final-border: CanvasText !important;
+    --sc-error-final-fg: CanvasText !important;
+    --sc-added: CanvasText !important;
+    --sc-removed: GrayText !important;
+    --sc-warn: CanvasText !important;
+    --sc-warn-fill: Canvas !important;
+    --sc-warn-border: CanvasText !important;
+    --sc-warn-fg: CanvasText !important;
+    --sc-inferred: CanvasText !important;
+    --sc-status: CanvasText !important;
+    --sc-dim-opacity: 1 !important;
+  }
 }

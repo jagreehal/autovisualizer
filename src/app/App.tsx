@@ -1,651 +1,464 @@
 import { Effect, ManagedRuntime } from "effect"
 import {
-  BracesIcon,
-  ClapperboardIcon,
-  CheckIcon,
   ChevronDownIcon,
-  CodeXmlIcon,
-  FileCodeIcon,
-  FolderOpenIcon,
-  ImageIcon,
-  InfoIcon,
+  ClipboardPasteIcon,
+  DownloadIcon,
+  EllipsisIcon,
   MoonIcon,
-  PanelLeftIcon,
   PlayIcon,
-  SaveIcon,
-  SearchIcon,
-  Share2Icon,
-  ShieldCheckIcon,
   SunIcon,
-  WorkflowIcon
+  XIcon
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useDefaultLayout } from "react-resizable-panels"
+import { createElement, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { Canvas } from "@/canvas/Canvas"
+import { diffGraphs } from "@/canvas/diff"
 import { layout } from "@/canvas/layout"
+import { themeOn } from "@/canvas/palette"
 import { toSvg } from "@/canvas/svg"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger
-} from "@/components/ui/dropdown-menu"
-import { Kbd } from "@/components/ui/kbd"
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Toaster } from "@/components/ui/sonner"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import approvalExample from "@/examples/approval.ts?raw"
+import { Textarea } from "@/components/ui/textarea"
 import checkoutExample from "@/examples/checkout.ts?raw"
-import parallelExample from "@/examples/parallel.ts?raw"
-import { cn } from "@/lib/utils"
+import playerExample from "@/examples/player.ts?raw"
+import uploadExample from "@/examples/upload.ts?raw"
 import { MachineWorker } from "@/machine/client"
 import { codeFromDefinition, codeFromMermaid } from "@/machine/definition"
-import { unreachableStates } from "@/machine/graph"
-import { autosave, initialCode, saveFile, shareLink } from "@/storage/document"
+import { allStates } from "@/machine/graph"
+import { unreachableStates } from "@/machine/reach"
+import { autosave, forgetLink, initialDocument, LONG_LINK, saveFile, shareLink } from "@/storage/document"
 
-import { CommandMenu } from "./CommandMenu"
-import { Editor } from "./Editor"
-import { DetailsPanel, PanelTitle, ValidationsPanel } from "./Panels"
-import { Sidebar } from "./Sidebar"
-import { SimulationPanel } from "./SimulationPanel"
+import { embedSnippet } from "./embed"
+import { testSteps } from "./test-steps"
 import { useTheme } from "./theme"
 
-import type { CommandAction } from "./CommandMenu"
-import type { Simulation } from "@/canvas/Canvas"
-import type { WorkerError } from "@/machine/client"
+import type { ChartState, RunStep } from "@/elements/Statechart"
 import type { MachineGraph } from "@/machine/graph"
-import type { SimView } from "@/machine/simulate"
+import type { Session } from "@/storage/document"
 
-const EXAMPLES = new Map([
-  ["checkout", checkoutExample],
-  ["approval", approvalExample],
-  ["parallel", parallelExample]
-])
+const EXAMPLES = { checkout: checkoutExample, upload: uploadExample, player: playerExample }
 
-const BLANK = `import { createMachine } from "xstate"
-
-export const machine = createMachine({
-  id: "machine",
-  initial: "idle",
-  states: {
-    idle: { on: { START: { target: "running" } } },
-    running: { on: { STOP: { target: "idle" } } }
-  }
-})
-`
-
+/** Reads the machines in what was pasted. The chart itself is the embed, which runs the code again in its own worker. */
 const runtime = ManagedRuntime.make(MachineWorker.layer)
 
-/** Run a worker call; failures become a toast and `undefined`. */
-const call = <A,>(program: Effect.Effect<A, WorkerError, MachineWorker>) =>
-  runtime.runPromise(
-    program.pipe(
-      Effect.tapError((error) => Effect.sync(() => toast.error(error.reason, { description: error.message }))),
-      Effect.option,
-      Effect.map((result) => (result._tag === "Some" ? result.value : undefined))
-    )
-  )
-
-type RightPanel = "simulation" | "validations" | "details"
-
-/** The two main columns: show either or both. */
-type View = "code" | "canvas"
-const VIEWS = [
-  { value: "code", label: "Code", icon: CodeXmlIcon },
-  { value: "canvas", label: "Canvas", icon: WorkflowIcon }
-] as const
-
-const PANELS = [
-  { value: "simulation", label: "Simulation", icon: PlayIcon },
-  { value: "validations", label: "Validations", icon: ShieldCheckIcon },
-  { value: "details", label: "Details", icon: InfoIcon }
-] as const
-
-function Logo() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" role="img" aria-label="Autovisualizer">
-      <rect x="2" y="3" width="9" height="7" rx="2" className="fill-primary" />
-      <rect x="13" y="14" width="9" height="7" rx="2" className="fill-foreground" />
-      <path d="M6.5 10v4.5a3 3 0 0 0 3 3H13" fill="none" className="stroke-foreground" strokeWidth="2" />
-    </svg>
-  )
+/** What the page calls on the chart: the element's own API. */
+type Chart = HTMLElement & {
+  whenReady(): Promise<ChartState>
+  send(event: string | { type: string }): Promise<ChartState>
+  getRun(): ReadonlyArray<RunStep>
 }
 
-const countStates = (node: MachineGraph["root"]): number =>
-  node.children.reduce((sum, child) => sum + 1 + countStates(child), 0)
+interface Drawn {
+  /** A new one for each drawing, so the same code drawn again starts afresh. */
+  readonly key: number
+  readonly code: string
+  readonly machines: ReadonlyArray<MachineGraph>
+  readonly at: number
+  readonly input: Session["input"] | undefined
+  readonly base: Session["base"] | undefined
+  readonly events: ReadonlyArray<string>
+  /** What it was drawn from, as it was given: the box may hold something else by now. */
+  readonly source: string
+}
+
+/** A state diagram, after any front matter and comments. */
+const MERMAID = /^\s*(?:---\r?\n[\s\S]*?\n---\s*\n\s*)?(?:%%.*\n\s*)*stateDiagram/
+
+/** Machine code from what was pasted or opened: code as it is, a MachineJSON definition or a Mermaid diagram converted. */
+function codeFrom(text: string, fileName = "") {
+  if (fileName.endsWith(".json") || text.trimStart().startsWith("{"))
+    return codeFromDefinition(text, fileName || "machine.json")
+  if (/\.(mmd|mermaid)$/.test(fileName) || MERMAID.test(text)) return codeFromMermaid(text, fileName || "diagram")
+  return Effect.succeed(text)
+}
+
+function summaryOf(graph: MachineGraph) {
+  const counts = [
+    [allStates(graph.root).length - 1, "states"],
+    [graph.edges.length, "transitions"],
+    [graph.edges.filter((edge) => edge.inferred).length, "inferred"],
+    [unreachableStates(graph).size, "unreachable"],
+    [graph.unresolved.length, "unresolved"]
+  ] as const
+  return counts.flatMap(([count, what], i) => (i < 2 || count > 0 ? [`${count} ${what}`] : [])).join(" · ")
+}
+
+/** What went wrong, by the worker's name for it. */
+const PROBLEMS = new Map([
+  ["CompileError", "That code has a syntax error"],
+  ["RunError", "That code stopped with an error"],
+  ["NoMachineError", "No machine in that code"],
+  ["Timeout", "That code took too long"]
+])
+
+const copied = (text: string, what: string, description?: string) =>
+  void navigator.clipboard.writeText(text).then(
+    () => toast.success(what, { description }),
+    () => toast.error("The browser didn't allow copying")
+  )
+
+const selectAll = (box: HTMLTextAreaElement | null) => box?.select()
+
+const baseOf = async (base: NonNullable<Session["base"]>) => {
+  const { drawDefinition } = await import("@/machine/in-page")
+  return Effect.runPromise(drawDefinition(JSON.stringify(base)))
+}
 
 export function App() {
   const [theme, toggleTheme] = useTheme()
-  const [initial] = useState(() => initialCode(checkoutExample))
-  const [code, setCode] = useState(initial.code)
+  const [initial] = useState(() => initialDocument(checkoutExample))
+  const [text, setText] = useState(initial.session.code)
   // Code from a share link was written by someone else: show it, run it only on request.
-  const [pendingLink, setPendingLink] = useState(initial.fromLink)
-  const [machines, setMachines] = useState<ReadonlyArray<MachineGraph>>([])
-  const [selectedMachine, setSelectedMachine] = useState(0)
-  const [selectedState, setSelectedState] = useState<string | undefined>()
-  const [warning, setWarning] = useState<string | undefined>()
-  const [inputJson, setInputJson] = useState("{}")
-  const [sim, setSim] = useState<SimView | undefined>()
-  const [log, setLog] = useState<ReadonlyArray<string>>([])
-  /** Every state the simulation has been in since the last reset, for the animated SVG. */
-  const [trace, setTrace] = useState<ReadonlyArray<{ readonly view: SimView; readonly caption: string }>>([])
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [views, setViews] = useState<ReadonlyArray<View>>(["code", "canvas"])
-  const [panel, setPanel] = useState<RightPanel | undefined>("simulation")
-  const [commandOpen, setCommandOpen] = useState(false)
+  const [pending, setPending] = useState(initial.fromLink)
+  const [open, setOpen] = useState(initial.fromLink)
+  const [drawn, setDrawn] = useState<Drawn>()
+  const [run, setRun] = useState<ReadonlyArray<RunStep>>([])
+  const chart = useRef<Chart>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const codeOpen = views.includes("code")
-  const canvasOpen = views.includes("canvas")
-  /** Show or hide a column; the last one visible stays. */
-  const showViews = (next: ReadonlyArray<string>) => {
-    if (next.length > 0) setViews(VIEWS.map((view) => view.value).filter((view) => next.includes(view)))
+  const graph = drawn?.machines[drawn.at]
+
+  /** Draw `source`, and keep it. What can't be read says why, and the chart before it stays. */
+  const draw = async (source: string, session?: Session, fileName?: string) => {
+    const result = await runtime.runPromise(
+      codeFrom(source, fileName).pipe(
+        Effect.flatMap((code) =>
+          MachineWorker.use((worker) => worker.load(code)).pipe(Effect.map(({ machines }) => ({ code, machines })))
+        ),
+        Effect.result
+      )
+    )
+    if (result._tag === "Failure") {
+      const error = result.failure
+      const title =
+        error._tag === "WorkerError"
+          ? (PROBLEMS.get(error.reason) ?? "That code couldn't be run")
+          : "Not a machine definition"
+      toast.error(title, { description: error.message })
+      return false
+    }
+    const { code, machines } = result.success
+    // A file that was converted is kept as the code it became, which needs no file name to be read again.
+    const kept = fileName === undefined ? source : code
+    setText(kept)
+    autosave(kept)
+    // Run, so this browser's now: a reload opens it from the autosave, not from the link it came by.
+    // A comparison isn't autosaved, so its link stays and a reload opens it again.
+    if (session?.base === undefined) forgetLink()
+    setOpen(false)
+    setRun([])
+    setDrawn((before) => ({
+      key: (before?.key ?? 0) + 1,
+      code,
+      machines,
+      at: Math.max(
+        machines.findIndex((machine) => machine.id === session?.machine),
+        0
+      ),
+      input: session?.input,
+      base: session?.base,
+      events: session?.events ?? [],
+      source: kept
+    }))
+    return true
   }
-  const toggleView = (view: View) =>
-    showViews(views.includes(view) ? views.filter((open) => open !== view) : [...views, view])
 
-  // Column sizes survive reloads, per combination of visible columns.
-  const columns = useDefaultLayout({
-    id: "autovisualizer:columns",
-    panelIds: [...views, ...(panel ? ["panel"] : [])],
-    storage: localStorage
-  })
-  const outer = useDefaultLayout({
-    id: "autovisualizer:sidebar",
-    panelIds: sidebarOpen ? ["sidebar", "main"] : ["main"],
-    storage: localStorage
-  })
+  /** Draw what is in the box: a link's code picks up where its author was, unless it has been changed since. */
+  const drawText = () => {
+    // Asked for, so no longer waiting, whatever comes of it.
+    setPending(false)
+    void draw(text, pending && text === initial.session.code ? initial.session : undefined)
+  }
 
-  const start = useCallback(async (machine: number, input: string) => {
-    const result = await call(MachineWorker.use((worker) => worker.start(machine, input)))
-    setSim(result?.view)
-    setLog([])
-    setTrace(result ? [{ view: result.view, caption: "start" }] : [])
-  }, [])
+  /** Draw something else in place of what is here, with a way back. */
+  const replace = async (next: string, what: string, fileName?: string) => {
+    const previous = text
+    if (!(await draw(next, undefined, fileName))) return
+    toast(what, { action: { label: "Undo", onClick: () => void draw(previous) } })
+  }
 
-  const visualize = useCallback(
-    async (source: string) => {
-      setPendingLink(false)
-      autosave(source)
-      const result = await call(MachineWorker.use((worker) => worker.load(source)))
-      if (result === undefined) return
-      setMachines(result.machines)
-      setWarning(result.warning)
-      setSelectedMachine(0)
-      setSelectedState(undefined)
-      await start(0, inputJson)
-    },
-    [inputJson, start]
-  )
-
-  const send = useCallback(async (eventJson: string) => {
-    const result = await call(MachineWorker.use((worker) => worker.send(eventJson)))
-    if (result === undefined) return
-    setSim(result.view)
-    setLog((entries) => [...entries, result.view.handled ? eventJson : `${eventJson} (not handled)`])
-    if (!result.view.handled) return
-    setTrace((steps) => {
-      const sent = steps.at(-1)?.view.nextEvents.find((event) => event.eventJson === eventJson)
-      return [...steps, { view: result.view, caption: sent?.label ?? eventJson }]
-    })
-  }, [])
-
-  /** Replace the code, with an undo toast so nothing is lost by accident. */
-  const replaceCode = useCallback(
-    (next: string, what: string) => {
-      const previous = code
-      setCode(next)
-      void visualize(next)
-      toast(what, {
-        action: {
-          label: "Undo",
-          onClick: () => {
-            setCode(previous)
-            void visualize(previous)
-          }
-        }
-      })
-    },
-    [code, visualize]
-  )
-
-  // Visualize whatever was loaded (share link, autosave or example) once, on mount.
+  // Draw whatever was loaded (share link, autosave or example) once, on mount.
   const loaded = useRef(false)
   useEffect(() => {
     if (loaded.current) return
     loaded.current = true
-    // Decided once, at mount: link code waits for "Run this code" instead.
-    if (!pendingLink) void visualize(code)
-  }, [visualize, code, pendingLink])
+    if (initial.broken)
+      toast.error("That link couldn't be read", {
+        description: "It may have been cut short on the way. Showing what this browser last had."
+      })
+    if (!initial.fromLink) void draw(text, initial.session).then((ok) => ok || setOpen(true))
+  })
 
-  const runLinkCode = () => {
-    setPendingLink(false)
-    void visualize(code)
+  // Follow the chart: what has been sent is what sharing, saving and copying work from.
+  useEffect(() => {
+    const element = chart.current
+    if (element === null || drawn === undefined) return
+    const follow = () => setRun(element.getRun())
+    element.addEventListener("chart-ready", follow)
+    element.addEventListener("chart-change", follow)
+    // A link's events are sent as clicks are, so its reader can undo them and start over.
+    if (drawn.events.length > 0)
+      void customElements
+        .whenDefined("auto-visualizer")
+        .then(() => element.whenReady())
+        .then(async () => {
+          for (const eventJson of drawn.events) await element.send(JSON.parse(eventJson))
+        })
+        .catch(() => toast.error("The events in that link couldn't all be sent"))
+    return () => {
+      element.removeEventListener("chart-ready", follow)
+      element.removeEventListener("chart-change", follow)
+    }
+  }, [drawn])
+
+  const sent = run.flatMap((step) => (step.event === undefined ? [] : [JSON.stringify(step.event)]))
+  const input = drawn?.input
+
+  const share = () => {
+    const link = shareLink({
+      code: drawn?.source ?? text,
+      ...(graph === undefined || drawn?.at === 0 ? undefined : { machine: graph.id }),
+      ...(drawn?.base === undefined ? undefined : { base: drawn.base }),
+      ...(input === undefined ? undefined : { input }),
+      ...(sent.length === 0 ? undefined : { events: sent })
+    })
+    if (link.length > LONG_LINK)
+      return copied(
+        link,
+        "Link copied, but it is long",
+        `${link.length.toLocaleString()} characters. Some chat and mail apps cut links this long: Save writes a file to send instead.`
+      )
+    const events = `${sent.length} event${sent.length === 1 ? "" : "s"}`
+    copied(link, "Link copied", sent.length > 0 ? `It reopens here, ${events} in.` : undefined)
   }
 
-  const updateCode = (next: string) => {
-    setCode(next)
-    autosave(next)
-  }
-
-  const graph = machines[selectedMachine]
-  const simulation = useMemo<Simulation>(
-    () => ({
-      active: new Set(sim?.active ?? []),
-      enabled: new Set(sim?.nextEvents.map((event) => event.eventJson) ?? []),
-      send: (eventJson) => void send(eventJson)
-    }),
-    [sim, send]
-  )
-
-  const selectMachine = (index: number) => {
-    setSelectedMachine(index)
-    setSelectedState(undefined)
-    void start(index, inputJson)
-  }
-
-  const openFile = async (file: File | undefined) => {
-    if (file === undefined) return
-    const text = await file.text()
-    // A MachineJSON definition or a Mermaid state diagram becomes code like any other; anything else is code.
-    const imported = file.name.endsWith(".json")
-      ? codeFromDefinition(text, file.name)
-      : /\.(mmd|mermaid)$/.test(file.name)
-        ? codeFromMermaid(text, file.name)
-        : undefined
-    if (imported === undefined) return replaceCode(text, `Opened ${file.name}`)
-    const result = await Effect.runPromise(Effect.result(imported))
-    if (result._tag === "Failure")
-      return void toast.error("Not a machine definition", { description: result.failure.message })
-    replaceCode(result.success, `Imported ${file.name}`)
-  }
-  const save = () => void saveFile(code, `${graph?.id || "machine"}.ts`, "ts")
-  const exportJson = () => graph && void saveFile(graph.definitionJson, `${graph.id}.machine.json`, "json")
-  /** The chart as an SVG: as it is now, or animated through every step simulated since the last reset. */
+  /** The chart as an SVG: where the machine is now, or animated through every event sent. */
   const exportSvg = async (animated: boolean) => {
     if (graph === undefined) return
-    const frames = (animated ? trace : trace.slice(-1)).map(({ view, caption }) => ({ active: view.active, caption }))
-    const svg = toSvg(await layout(graph, "RIGHT"), frames, { title: `${graph.id} statechart` })
+    const labels = new Map(graph.edges.map((edge) => [edge.eventJson, edge.label]))
+    const frames = (animated ? run : run.slice(-1)).map(({ event, active }) => ({
+      active,
+      caption: event === undefined ? "start" : (labels.get(JSON.stringify(event)) ?? String(event["type"]))
+    }))
+    // As it is on screen: a comparison keeps what was removed.
+    const diffed = drawn?.base === undefined ? undefined : diffGraphs(await baseOf(drawn.base), graph)
+    // With a row for the title, which toSvg draws.
+    const laid = await layout(diffed?.graph ?? graph, "RIGHT", true, undefined, diffed?.changes)
+    const svg = toSvg(laid, frames, {
+      changes: diffed?.changes,
+      title: `${graph.id} statechart`,
+      theme: themeOn(document.documentElement, theme)
+    })
     await saveFile(svg, `${graph.id}${animated ? ".animated" : ""}.svg`, "svg")
   }
-  const share = () => void navigator.clipboard.writeText(shareLink(code)).then(() => toast.success("Link copied"))
 
-  // Breadcrumb: the selected state, or the deepest active one.
-  const trailFor = (stateId: string) => {
-    const path = graph && stateId.startsWith(`${graph.id}.`) ? stateId.slice(graph.id.length + 1) : stateId
-    return path === "" ? [] : path.split(".")
+  const copyTest = () =>
+    graph &&
+    copied(
+      testSteps(
+        graph.id,
+        JSON.stringify(input ?? {}),
+        run.map((step) => ({
+          eventJson: step.event === undefined ? undefined : JSON.stringify(step.event),
+          valueJson: JSON.stringify(step.value)
+        }))
+      ),
+      "Test copied",
+      "The chart runs no invoked actors or timers: in the test, send their events yourself."
+    )
+
+  const openFile = async (file: File | undefined) => {
+    if (file !== undefined) await replace(await file.text(), `Opened ${file.name}`, file.name)
   }
-  const deepestActive = sim?.active.reduce(
-    (deepest, id) => (id.split(".").length > deepest.split(".").length ? id : deepest),
-    ""
-  )
-  const trail = trailFor(selectedState ?? deepestActive ?? "")
 
-  const stats = graph && {
-    states: countStates(graph.root),
-    transitions: graph.edges.length,
-    inferred: graph.edges.filter((edge) => edge.inferred).length,
-    unreachable: unreachableStates(graph).size,
-    unresolved: graph.unresolved.length
-  }
-  const issues = stats ? stats.unreachable + stats.unresolved : 0
-
-  const actions: ReadonlyArray<CommandAction> = [
-    { id: "visualize", group: "Actions", label: "Visualize code", shortcut: "⌘↵", run: () => void visualize(code) },
-    { id: "share", group: "Actions", label: "Copy share link", run: share },
-    { id: "save", group: "Actions", label: "Save code (.ts)…", run: save },
-    { id: "export", group: "Actions", label: "Export MachineJSON (.json)…", run: exportJson },
-    { id: "svg", group: "Actions", label: "Export SVG image…", run: () => void exportSvg(false) },
-    {
-      id: "svg-animated",
-      group: "Actions",
-      label: "Export animated SVG of the simulation…",
-      run: () => void exportSvg(true)
-    },
-    {
-      id: "open",
-      group: "Actions",
-      label: "Open .ts, MachineJSON or Mermaid file…",
-      run: () => fileInput.current?.click()
-    },
-    { id: "new", group: "Actions", label: "New machine", run: () => replaceCode(BLANK, "New machine") },
-    {
-      id: "restart",
-      group: "Simulation",
-      label: "Reset simulation",
-      run: () => void start(selectedMachine, inputJson)
-    },
-    ...(sim?.nextEvents ?? []).map((event) => ({
-      id: `send:${event.eventJson}`,
-      group: "Simulation",
-      label: `Send ${event.label}`,
-      run: () => void send(event.eventJson)
-    })),
-    { id: "theme", group: "View", label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`, run: toggleTheme },
-    { id: "sidebar", group: "View", label: "Toggle sidebar", run: () => setSidebarOpen((value) => !value) },
-    { id: "code", group: "View", label: "Toggle code", run: () => toggleView("code") },
-    { id: "canvas", group: "View", label: "Toggle canvas", run: () => toggleView("canvas") },
-    ...PANELS.map((item) => ({
-      id: `panel:${item.value}`,
-      group: "View",
-      label: `Show ${item.label}`,
-      run: () => setPanel(item.value)
-    })),
-    ...machines.map((machine, index) => ({
-      id: `machine:${index}`,
-      group: "Machines",
-      label: machine.id,
-      run: () => selectMachine(index)
-    })),
-    ...[...EXAMPLES.entries()].map(([name, source]) => ({
-      id: `example:${name}`,
-      group: "Examples",
-      label: `Load ${name}`,
-      run: () => replaceCode(source, `Loaded ${name} example`)
-    }))
-  ]
-
-  const iconButton = "size-8 text-muted-foreground hover:text-foreground"
-  const toolbarButton = "h-8 text-[13px] text-muted-foreground"
-  const segment = "h-8 px-2.5 text-[13px] text-muted-foreground data-[state=on]:text-foreground"
+  const label = "max-md:sr-only"
+  const stepped = run.length > 1
+  const ready = graph !== undefined
+  const exports = [
+    [
+      "Copy embed",
+      stepped ? "html, with your steps" : "html",
+      ready,
+      () => graph && copied(embedSnippet(graph.definitionJson, sent, input), "Embed copied", "Paste it into any page.")
+    ],
+    ["SVG image", ".svg", run.length > 0, () => void exportSvg(false)],
+    ["Animated SVG", stepped ? ".svg" : "send an event first", stepped, () => void exportSvg(true)]
+  ] as const
+  const more = [
+    ["Open a file", "", true, () => fileInput.current?.click()],
+    ["Copy share link", "", ready, share],
+    ["Save the code", ".ts", true, () => void saveFile(drawn?.code ?? text, `${graph?.id ?? "machine"}.ts`, "ts")],
+    [
+      "Save as MachineJSON",
+      ".json",
+      ready,
+      () => graph && void saveFile(graph.definitionJson, `${graph.id}.machine.json`, "json")
+    ],
+    ["Copy as a test", stepped ? "vitest" : "send an event first", stepped, copyTest]
+  ] as const
+  const items = (list: typeof exports | typeof more) =>
+    list.map(([what, kind, enabled, act]) => (
+      <DropdownMenuItem key={what} disabled={!enabled} onSelect={act}>
+        {what} <span className="ml-auto text-xs text-muted-foreground">{kind}</span>
+      </DropdownMenuItem>
+    ))
 
   return (
-    <TooltipProvider delayDuration={300}>
-      <div className="flex h-screen flex-col overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label="Toggle sidebar"
-                aria-pressed={sidebarOpen}
-                className={cn(iconButton, sidebarOpen && "bg-accent text-foreground")}
-                onClick={() => setSidebarOpen((value) => !value)}
-              >
-                <PanelLeftIcon className="size-[18px]" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Toggle sidebar</TooltipContent>
-          </Tooltip>
-          <span className="ml-1.5 flex items-center">
-            <Logo />
-          </span>
-          <nav aria-label="Document" className="ml-1.5 flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">Local</span>
-            <span className="text-muted-foreground">/</span>
-            <span className="font-semibold">{graph?.id ?? "Untitled"}</span>
-          </nav>
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <header className="flex min-h-12 shrink-0 items-center gap-1 border-b px-3 text-sm">
+        <a href="/" aria-label="Autovisualizer home" className="mr-2 flex size-8 shrink-0 items-center justify-center">
+          <img src="/favicon.svg" alt="" className="size-5" />
+        </a>
+        {drawn !== undefined && drawn.machines.length > 1 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" className="ml-1 h-7 gap-1 bg-accent/60 px-2 text-[13px] font-medium">
-                XState v6 alpha <ChevronDownIcon className="size-3.5 opacity-60" />
+              <Button size="sm" variant="ghost" aria-label={`Machine: ${graph?.id}`} className="font-semibold">
+                {graph?.id} <ChevronDownIcon className="opacity-60" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              <DropdownMenuLabel>Runtime in this visualizer</DropdownMenuLabel>
-              <DropdownMenuItem disabled>xstate 6.0.0-alpha.73</DropdownMenuItem>
-              <DropdownMenuItem disabled>@xstate/effect 1.0.0-alpha.12</DropdownMenuItem>
-              <DropdownMenuItem disabled>effect 4</DropdownMenuItem>
+            <DropdownMenuContent align="start">
+              {drawn.machines.map((machine, at) => (
+                <DropdownMenuItem
+                  key={`${at}:${machine.id}`}
+                  onSelect={() => setDrawn({ ...drawn, key: drawn.key + 1, at, events: [] })}
+                >
+                  {machine.id}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <span className="ml-1 flex items-center gap-1 text-[13px] text-muted-foreground">
-            <CheckIcon className="size-3.5" /> Saved
-          </span>
-          <div className="ml-auto flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Toggle theme"
-                  className={iconButton}
-                  onClick={toggleTheme}
-                >
-                  {theme === "dark" ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{theme === "dark" ? "Light" : "Dark"} theme</TooltipContent>
-            </Tooltip>
-            <Button size="sm" variant="ghost" className="h-8 text-[13px]" onClick={() => fileInput.current?.click()}>
-              <FolderOpenIcon /> Open
-            </Button>
-            <input
-              ref={fileInput}
-              type="file"
-              aria-label="Open file"
-              accept=".ts,.tsx,.js,.mjs,.json,.mmd,.mermaid"
-              className="hidden"
-              onChange={(event) => {
-                void openFile(event.target.files?.[0])
-                event.target.value = ""
-              }}
-            />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="ghost" className="h-8 text-[13px]">
-                  <SaveIcon /> Save <ChevronDownIcon className="size-3.5 opacity-60" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onSelect={save}>
-                  <FileCodeIcon /> Code
-                  <span className="ml-auto text-xs text-muted-foreground">.ts</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={exportJson} disabled={graph === undefined}>
-                  <BracesIcon /> XState MachineJSON
-                  <span className="ml-auto text-xs text-muted-foreground">.json</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void exportSvg(false)} disabled={graph === undefined}>
-                  <ImageIcon /> SVG image
-                  <span className="ml-auto text-xs text-muted-foreground">.svg</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void exportSvg(true)} disabled={trace.length < 2}>
-                  <ClapperboardIcon /> Animated SVG
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {trace.length < 2 ? "simulate first" : `${trace.length} steps`}
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button size="sm" variant="ghost" className="h-8 text-[13px]" onClick={share}>
-              <Share2Icon /> Share
-            </Button>
-          </div>
-        </header>
+        ) : (
+          <h1 className="truncate font-semibold">{graph?.id ?? "Playground"}</h1>
+        )}
+        {graph !== undefined && (
+          <p
+            role="status"
+            aria-label="Graph summary"
+            className="ml-2 min-w-0 truncate font-mono text-xs text-muted-foreground max-lg:sr-only"
+          >
+            <span className="sr-only">machine: {graph.id} · </span>
+            {summaryOf(graph)}
+          </p>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button size="sm" variant={open ? "secondary" : "ghost"} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <ClipboardPasteIcon /> <span className={label}>Paste</span>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" disabled={!ready}>
+                <DownloadIcon /> <span className={label}>Export</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              {items(exports)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <input
+            ref={fileInput}
+            type="file"
+            aria-label="Open file"
+            accept=".ts,.tsx,.js,.mjs,.json,.mmd,.mermaid"
+            className="hidden"
+            onChange={(event) => {
+              void openFile(event.target.files?.[0])
+              event.target.value = ""
+            }}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="More">
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              {items(more)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button size="icon-sm" variant="ghost" aria-label="Toggle theme" onClick={toggleTheme}>
+            {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+          </Button>
+        </div>
+      </header>
 
-        <ResizablePanelGroup
-          orientation="horizontal"
-          className="min-h-0 flex-1"
-          defaultLayout={outer.defaultLayout}
-          onLayoutChanged={outer.onLayoutChanged}
-        >
-          {sidebarOpen && (
-            <>
-              <ResizablePanel id="sidebar" defaultSize={288} minSize={200} maxSize={480}>
-                <Sidebar
-                  machines={machines}
-                  selected={selectedMachine}
-                  onSelect={selectMachine}
-                  examples={[...EXAMPLES.keys()]}
-                  onExample={(name) => replaceCode(EXAMPLES.get(name) ?? BLANK, `Loaded ${name} example`)}
-                  onNew={() => replaceCode(BLANK, "New machine")}
-                />
-              </ResizablePanel>
-              <ResizableHandle />
-            </>
-          )}
-          <ResizablePanel id="main" minSize="40">
-            <main className="flex h-full min-w-0 flex-col">
-              <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-                <ToggleGroup
-                  type="multiple"
-                  variant="outline"
-                  size="sm"
-                  aria-label="Columns"
-                  value={[...views]}
-                  onValueChange={showViews}
-                >
-                  {VIEWS.map(({ value, label, icon: Icon }) => (
-                    <ToggleGroupItem key={value} value={value} className={segment}>
-                      <Icon /> {label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-                <Button size="sm" variant="ghost" className={toolbarButton} onClick={() => void visualize(code)}>
-                  <PlayIcon /> Visualize <Kbd>⌘↵</Kbd>
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => setCommandOpen(true)}
-                  className="mx-auto flex h-8 w-full max-w-sm items-center gap-2 rounded-md border bg-background px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50"
-                >
-                  <SearchIcon className="size-3.5" />
-                  Search or run a command…
-                  <Kbd className="ml-auto">⌘K</Kbd>
-                </button>
-                {/* One panel at a time, but every one can be closed: a multiple group holding at most one value. */}
-                <ToggleGroup
-                  type="multiple"
-                  variant="outline"
-                  size="sm"
-                  aria-label="Panels"
-                  value={panel ? [panel] : []}
-                  onValueChange={(next) =>
-                    setPanel(PANELS.find((item) => item.value !== panel && next.includes(item.value))?.value)
-                  }
-                >
-                  {PANELS.map(({ value, label, icon: Icon }) => (
-                    <ToggleGroupItem key={value} value={value} className={segment}>
-                      <Icon /> {label}
-                      {value === "validations" && issues > 0 && (
-                        <span className="rounded-full bg-sc-warn px-1.5 text-[10px] leading-4 font-semibold text-white dark:text-black">
-                          {issues}
-                        </span>
-                      )}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+      <main className="flex min-h-0 flex-1">
+        {open && (
+          <section aria-label="Code" className="flex w-full shrink-0 flex-col gap-3 border-r p-3 md:w-[min(34rem,45%)]">
+            {pending ? (
+              <div role="alert" className="text-sm">
+                <p className="font-medium">This link contains code</p>
+                <p className="mt-1 text-muted-foreground">
+                  Someone else wrote it. Read it first: running it executes it in your browser.
+                </p>
               </div>
-
-              <ResizablePanelGroup
-                orientation="horizontal"
-                className="min-h-0 flex-1"
-                defaultLayout={columns.defaultLayout}
-                onLayoutChanged={columns.onLayoutChanged}
-              >
-                {codeOpen && (
-                  <ResizablePanel id="code" defaultSize={canvasOpen ? "30" : undefined} minSize="18">
-                    <Editor code={code} theme={theme} onChange={updateCode} onRun={() => void visualize(code)} />
-                  </ResizablePanel>
-                )}
-                {codeOpen && canvasOpen && <ResizableHandle />}
-                {canvasOpen && (
-                  <ResizablePanel id="canvas" minSize="30">
-                    <div className="flex h-full flex-col">
-                      <section aria-label="Statechart" className="relative min-h-0 flex-1 bg-sc-canvas">
-                        {graph ? (
-                          <Canvas
-                            graph={graph}
-                            simulation={simulation}
-                            selected={selectedState}
-                            onSelect={(id) => {
-                              setSelectedState(id)
-                              if (id !== undefined) setPanel("details")
-                            }}
-                            trail={trail}
-                            onReset={() => void start(selectedMachine, inputJson)}
-                          />
-                        ) : pendingLink ? (
-                          <div
-                            role="alert"
-                            className="m-6 flex max-w-md flex-col gap-3 rounded-lg border bg-background p-4"
-                          >
-                            <p className="font-medium">This link contains code</p>
-                            <p className="text-sm text-muted-foreground">
-                              Someone else wrote it. Read it in the Code panel first: running it executes it in your
-                              browser.
-                            </p>
-                            <Button size="sm" className="self-start" onClick={runLinkCode}>
-                              <PlayIcon /> Run this code
-                            </Button>
-                          </div>
-                        ) : (
-                          <p className="p-6 text-sm text-muted-foreground">Write a machine and press Visualize.</p>
-                        )}
-                      </section>
-                      {stats && (
-                        <footer
-                          role="status"
-                          aria-label="Graph summary"
-                          className="flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t bg-sc-canvas px-4 font-mono text-xs whitespace-nowrap text-sc-status"
-                        >
-                          <span>{stats.states} states</span>·<span>{stats.transitions} transitions</span>
-                          {stats.inferred > 0 && (
-                            <>
-                              ·<span className="text-sc-inferred">{stats.inferred} inferred</span>
-                            </>
-                          )}
-                          {stats.unreachable > 0 && (
-                            <>
-                              ·<span className="text-sc-warn">{stats.unreachable} unreachable</span>
-                            </>
-                          )}
-                          {stats.unresolved > 0 && (
-                            <>
-                              ·<span className="text-sc-inferred">{stats.unresolved} unresolved</span>
-                            </>
-                          )}
-                          ·<span>machine: {graph.id}</span>
-                          {sim && (
-                            <>
-                              ·
-                              <span className="truncate">
-                                state: <span className="text-sc-active">{sim.valueJson.replace(/\s+/g, " ")}</span>
-                              </span>
-                            </>
-                          )}
-                        </footer>
-                      )}
-                    </div>
-                  </ResizablePanel>
-                )}
-                {panel && (
-                  <>
-                    <ResizableHandle />
-                    <ResizablePanel id="panel" defaultSize="24" minSize="16">
-                      <aside
-                        aria-label={PANELS.find((item) => item.value === panel)?.label}
-                        className="h-full overflow-auto bg-background"
-                      >
-                        <PanelTitle>{PANELS.find((item) => item.value === panel)?.label}</PanelTitle>
-                        {panel === "simulation" && (
-                          <SimulationPanel
-                            sim={sim}
-                            log={log}
-                            inputJson={inputJson}
-                            onInputChange={setInputJson}
-                            onRestart={() => void start(selectedMachine, inputJson)}
-                            onSend={(eventJson) => void send(eventJson)}
-                          />
-                        )}
-                        {panel === "validations" && <ValidationsPanel graph={graph} warning={warning} />}
-                        {panel === "details" && <DetailsPanel graph={graph} stateId={selectedState} />}
-                      </aside>
-                    </ResizablePanel>
-                  </>
-                )}
-              </ResizablePanelGroup>
-            </main>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </div>
-      <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} actions={actions} />
-      <Toaster position="bottom-right" />
-    </TooltipProvider>
+            ) : (
+              <div className="flex items-center gap-1 text-sm">
+                <span className="mr-1 text-muted-foreground">Examples</span>
+                {Object.entries(EXAMPLES).map(([name, code]) => (
+                  <Button
+                    key={name}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void replace(code, `Loaded ${name} example`)}
+                  >
+                    {name}
+                  </Button>
+                ))}
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Close the code"
+                  className="ml-auto"
+                  onClick={() => setOpen(false)}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            )}
+            <Textarea
+              aria-label="Machine: XState code, MachineJSON or a Mermaid state diagram"
+              // Open to paste over. A link's code is there to be read first.
+              ref={pending ? undefined : selectAll}
+              value={text}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(event) => {
+                setText(event.target.value)
+                // Typed here, so the reader's own; a link's code is kept once it has been run.
+                if (!pending) autosave(event.target.value)
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return
+                event.preventDefault()
+                drawText()
+              }}
+              className="min-h-0 flex-1 resize-none field-sizing-fixed font-mono text-[13px] leading-5 whitespace-pre"
+            />
+            <Button className="self-start" onClick={drawText}>
+              <PlayIcon /> {pending ? "Run this code" : "Draw"}
+            </Button>
+          </section>
+        )}
+        <section aria-label="Statechart" className={open ? "min-w-0 flex-1 max-md:hidden" : "min-w-0 flex-1"}>
+          {drawn === undefined ? (
+            <p className="p-6 text-sm text-muted-foreground">Nothing drawn yet. Press Paste to add a machine.</p>
+          ) : (
+            createElement("auto-visualizer", {
+              key: drawn.key,
+              ref: chart,
+              code: drawn.code,
+              machine: graph?.id,
+              input: drawn.input,
+              base: drawn.base,
+              theme,
+              style: { display: "block", height: "100%" }
+            })
+          )}
+        </section>
+      </main>
+      {/* On a phone, above the Draw button and the chart's controls. */}
+      <Toaster theme={theme} position="bottom-right" mobileOffset={{ bottom: 72 }} />
+    </div>
   )
 }

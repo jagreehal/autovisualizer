@@ -2,6 +2,8 @@
  * Two versions of a machine as one chart: the later version, with the states and transitions the earlier one had
  * and it lost put back, so a reader sees what was added, what was removed and what can no longer be reached.
  */
+import { allStates, parentsOf } from "../machine/graph"
+
 import type { MachineGraph, StateGraphEdge, StateGraphNode } from "@/machine/graph"
 
 export type Change = "added" | "removed"
@@ -12,11 +14,8 @@ export interface Diffed {
   readonly changes: ReadonlyMap<string, Change>
 }
 
-function allStates(state: StateGraphNode): Array<StateGraphNode> {
-  return [state, ...state.children.flatMap(allStates)]
-}
-
-const edgeKey = (edge: StateGraphEdge) => `${edge.source}\u0000${edge.label}\u0000${edge.target}`
+// With its condition: a transition now taken under another one is drawn as it was and as it is.
+const edgeKey = (edge: StateGraphEdge) => [edge.source, edge.kind, edge.label, edge.target, edge.guard].join("\u0000")
 
 /** `after`, with what `before` had and `after` dropped put back, and every difference marked. */
 export function diffGraphs(before: MachineGraph, after: MachineGraph): Diffed {
@@ -37,28 +36,46 @@ export function diffGraphs(before: MachineGraph, after: MachineGraph): Diffed {
   const oldIds = new Set(allStates(old).map((state) => state.id))
   for (const id of afterIds) if (!oldIds.has(id)) changes.set(id, "added")
 
-  // A removed state goes back where it was, under its old parent, with the children removed with it. A child that
-  // lives on elsewhere (one with its own id, moved out) stays only where it is now.
-  const parents = new Map(
-    allStates(old).flatMap((state) => state.children.map((child) => [child.id, state.id] as const))
-  )
+  const parents = parentsOf(old)
+  const now = parentsOf(after.root)
+  const keys = new Map(allStates(old).map((state) => [state.id, state.key]))
+  // A state with its own id keeps it under another parent or name: added as it is now, and removed as it was, each
+  // with everything inside it. Parents come before their children here.
+  const moved = new Set<string>()
+  for (const { id, key } of allStates(after.root)) {
+    if (id === to || !oldIds.has(id)) continue
+    const parent = now.get(id)
+    if (parents.get(id) !== parent || keys.get(id) !== key || (parent !== undefined && moved.has(parent))) moved.add(id)
+  }
+  for (const id of moved) changes.set(id, "added")
+
+  /** The id, in the chart of both, of a state that is in `old`. */
+  const was = (id: string) => (moved.has(id) ? `removed:${id}` : id)
+
+  // What left goes back where it was, under its old parent, with everything that was in it.
+  const left = (state: StateGraphNode) => !afterIds.has(state.id) || moved.has(state.id)
   const gone = (state: StateGraphNode): StateGraphNode => ({
     ...state,
-    children: state.children.filter((child) => !afterIds.has(child.id)).map(gone)
+    id: was(state.id),
+    initial: state.initial === undefined ? undefined : was(state.initial),
+    children: state.children.map(gone)
   })
-  const removed = allStates(old)
-    .filter((state) => !afterIds.has(state.id))
-    .map(gone)
-  for (const state of removed) for (const inner of allStates(state)) changes.set(inner.id, "removed")
+  const removed = allStates(old).filter(left)
+  for (const state of removed) changes.set(was(state.id), "removed")
   const restore = (state: StateGraphNode): StateGraphNode => ({
     ...state,
     children: [
       ...state.children.map(restore),
-      ...removed.filter((gone) => parents.get(gone.id) === state.id && afterIds.has(state.id))
+      ...(moved.has(state.id) ? [] : removed.filter(({ id }) => parents.get(id) === state.id).map(gone))
     ]
   })
 
-  const oldEdges = before.edges.map((edge) => ({ ...edge, source: rename(edge.source), target: rename(edge.target) }))
+  // To and from a state that moved, a transition is drawn at both places too.
+  const oldEdges = before.edges.map((edge) => ({
+    ...edge,
+    source: was(rename(edge.source)),
+    target: was(rename(edge.target))
+  }))
   const oldKeys = new Set(oldEdges.map(edgeKey))
   const afterKeys = new Set(after.edges.map(edgeKey))
   for (const edge of after.edges) if (!oldKeys.has(edgeKey(edge))) changes.set(edge.id, "added")

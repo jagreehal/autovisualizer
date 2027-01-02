@@ -40,17 +40,15 @@ describe("openingZoom", () => {
   const zoom = (width: number, height: number, size?: "fit" | number) =>
     openingZoom({ width, height }, area, inset, 1.5, size)
 
-  it("holds a readable zoom while most of the chart shows, and shows all of it past that", () => {
+  it("shows the whole chart where its labels can be read, and holds a readable zoom where they could not", () => {
     expect(zoom(2000, 400)).toBe(0.6)
-    expect(zoom(4000, 400)).toBe(0.25)
-    // Each side alone shows 70%, both together only half.
-    expect(zoom(2380, 1428)).toBeCloseTo(0.42)
+    expect(zoom(20000, 400)).toBe(0.6)
+    expect(zoom(1000, 800)).toBe(0.75)
   })
 
   it("fits the whole chart, past the usual minimum", () => {
     expect(zoom(2000, 400, "fit")).toBe(0.5)
     expect(zoom(20000, 400, "fit")).toBe(0.05)
-    expect(zoom(20000, 400)).toBe(0.1)
   })
 
   it("fits the whole chart when the required zoom is below one percent", () => {

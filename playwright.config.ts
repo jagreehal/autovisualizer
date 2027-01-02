@@ -5,6 +5,9 @@ import { defineConfig, devices } from "@playwright/test"
 const PORT = 3100
 const baseURL = process.env.BASE_URL ?? `http://localhost:${PORT}`
 
+/** What runs in Firefox and WebKit: the element itself, and the page that shows it off. */
+const OTHER_ENGINES = /(lifecycle|landing)\.spec\.ts/
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -24,9 +27,19 @@ export default defineConfig({
   },
   expect: { timeout: 7_500 },
   timeout: 60_000,
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } } },
+    // The embed in the other engines: what every reader of a docs page gets. Asked for with BROWSERS=all, since each
+    // needs its browser installed (`playwright install firefox webkit`). The playground's suite stays Chromium's.
+    ...(process.env.BROWSERS === "all"
+      ? [
+          { name: "firefox", use: { ...devices["Desktop Firefox"] }, testMatch: OTHER_ENGINES },
+          { name: "webkit", use: { ...devices["Desktop Safari"] }, testMatch: OTHER_ENGINES }
+        ]
+      : [])
+  ],
   webServer: {
-    command: `pnpm build && PORT=${PORT} node --env-file-if-exists=.env.local .output/server/index.mjs`,
+    command: `pnpm build && PORT=${PORT} node .output/server/index.mjs`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000

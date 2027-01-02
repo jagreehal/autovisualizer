@@ -7,7 +7,9 @@ import { Effect, Schema } from "effect"
 import { toMachineGraph } from "./graph"
 import { JsonEvent } from "./json"
 import { JsonObject, restore, start, step, view } from "./simulate"
+import { errorMessage } from "../lib/text"
 
+import type { MachineGraph } from "./graph"
 import type { Request, Response } from "./protocol"
 import type { AnyMachineSnapshot, AnyStateMachine } from "xstate"
 
@@ -21,20 +23,26 @@ const decodeEvent = Schema.decodeUnknownEffect(Schema.fromJsonString(JsonEvent))
 const attempt = <A>(run: () => A) =>
   Effect.try({
     try: run,
-    catch: (cause) => new SimulationError({ message: cause instanceof Error ? cause.message : String(cause) })
+    catch: (cause) => new SimulationError({ message: errorMessage(cause) })
   })
 
 /** Answers one request from the page. */
 export type Engine = (request: Request) => Effect.Effect<Response, { readonly message: string; readonly _tag: string }>
 
 /** Machines from a Load request's code, in the order they were created. */
-export type Loader = (code: string) => Effect.Effect<
-  {
-    readonly machines: ReadonlyArray<{ readonly machine: AnyStateMachine; readonly name: string | undefined }>
-    readonly warning: string | undefined
-  },
+export type Loader = (
+  code: string
+) => Effect.Effect<
+  { readonly machines: ReadonlyArray<{ readonly machine: AnyStateMachine; readonly name: string | undefined }> },
   { readonly message: string; readonly _tag: string }
 >
+
+/** A machine is picked by its id, so one that repeats another's is told apart: `machine (2)`. */
+const numbered = (graphs: ReadonlyArray<MachineGraph>) =>
+  graphs.map((graph, at) => {
+    const earlier = graphs.slice(0, at).filter(({ id }) => id === graph.id).length
+    return earlier === 0 ? graph : { ...graph, id: `${graph.id} (${earlier + 1})` }
+  })
 
 /**
  * Answers the page's requests: holds the loaded machines and the current simulation snapshot. The worker runs one
@@ -53,8 +61,7 @@ export const engineFor = (load: Loader): Engine => {
             return {
               _tag: "Loaded",
               id: request.id,
-              machines: result.machines.map((found) => toMachineGraph(found.machine, found.name)),
-              warning: result.warning
+              machines: numbered(result.machines.map((found) => toMachineGraph(found.machine, found.name)))
             }
           })
         )

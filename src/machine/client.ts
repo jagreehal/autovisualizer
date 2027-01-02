@@ -6,6 +6,7 @@
 import { Context, Deferred, Effect, Layer, Schema } from "effect"
 
 import { Response } from "./protocol"
+import { errorMessage } from "../lib/text"
 
 import type { Request } from "./protocol"
 import type { Engine } from "./engine"
@@ -71,7 +72,7 @@ export class MachineWorker extends Context.Service<
           worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
         } catch (cause) {
           // Some browsers refuse a cross-origin worker synchronously.
-          failAll(workerFailure(cause instanceof Error ? cause.message : String(cause)))
+          failAll(workerFailure(errorMessage(cause)))
           return undefined
         }
         // A worker that can't load its script reports here, and would otherwise never answer.

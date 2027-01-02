@@ -10,6 +10,8 @@ const state = (id: string, children: ReadonlyArray<StateGraphNode> = []): StateG
   kind: children.length > 0 ? "compound" : "atomic",
   initial: children[0]?.id,
   invokes: [],
+  entry: undefined,
+  exit: undefined,
   tags: [],
   description: undefined,
   children
@@ -23,7 +25,8 @@ const edge = (source: string, type: string, target: string): StateGraphEdge => (
   label: type,
   kind: "event",
   inferred: false,
-  branch: undefined
+  branch: undefined,
+  guard: undefined
 })
 
 // validate --ok--> fetchRate, validate --err--> ValidationError, fetchRate --ok--> done
@@ -41,6 +44,7 @@ const graph: MachineGraph = {
     edge("transfer.fetchRate", "ok", "transfer.done")
   ],
   unresolved: [],
+  branches: [],
   definitionJson: "{}"
 }
 

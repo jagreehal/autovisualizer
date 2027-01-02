@@ -15,9 +15,11 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
+
 import type { AddressInfo } from "node:net"
 import { dirname, extname, join, normalize, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { errorMessage } from "../lib/text"
 
 export interface MarkdownChart {
   /** The SVG's path, relative to the Markdown file. */
@@ -123,31 +125,24 @@ export async function renderMarkdown(files: ReadonlyArray<string>, embedDir: str
         [[...chart.attributes], chart.source] as const
       )
       const element = page.locator("auto-visualizer")
-      const alert = element.getByRole("alert")
-      // Ready when the export method arrives with the chart's graph, or the chart shows why it can't draw.
-      const ready = element
-        .evaluate(
-          (node) =>
-            new Promise((done) => {
-              const check = () => ("toAnimatedSvg" in node ? done(undefined) : requestAnimationFrame(check))
-              check()
-            })
+      const flow: "down" | "right" = chart.attributes.get("direction") === "down" ? "down" : "right"
+      // A chart that can't draw says why, and the rest are still drawn.
+      const drawn = await element.evaluate(async (node: HTMLElementTagNameMap["auto-visualizer"], direction) => {
+        const late = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("the chart didn't load in 30s")), 30_000)
         )
-        .then(() => "chart")
-      const shown = await Promise.race([ready, alert.waitFor({ timeout: 30_000 }).then(() => "alert")]).catch(
-        () => "timeout"
-      )
-      if (shown !== "chart") {
-        failed.push(
-          `${file} → ${chart.image}: ${shown === "alert" ? await alert.innerText() : "the chart didn't load in 30s"}`
+        const draw = node.whenReady().then(() => node.toAnimatedSvg({ direction }))
+        return Promise.race([draw, late]).then(
+          (svg) => ({ svg, error: undefined }),
+          // Written out: this runs in the page, which has none of this file.
+          (cause) => ({ svg: undefined, error: cause instanceof Error ? cause.message : String(cause) })
         )
+      }, flow)
+      if (drawn.svg === undefined) {
+        failed.push(`${file} → ${chart.image}: ${drawn.error}`)
         continue
       }
-      const svg = await element.evaluate(
-        (node: HTMLElement & { toAnimatedSvg: (options: { direction: "right" | "down" }) => Promise<string> }, down) =>
-          node.toAnimatedSvg({ direction: down ? "down" : "right" }),
-        chart.attributes.get("direction") === "down"
-      )
+      const { svg } = drawn
       const before = (() => {
         try {
           return readFileSync(out, "utf8")
@@ -156,9 +151,13 @@ export async function renderMarkdown(files: ReadonlyArray<string>, embedDir: str
         }
       })()
       if (before === svg) continue
-      mkdirSync(dirname(out), { recursive: true })
-      writeFileSync(out, svg)
-      written.push(out)
+      try {
+        mkdirSync(dirname(out), { recursive: true })
+        writeFileSync(out, svg)
+        written.push(out)
+      } catch (cause) {
+        failed.push(`${file} → ${chart.image}: ${errorMessage(cause)}`)
+      }
     }
   } finally {
     await browser.close()

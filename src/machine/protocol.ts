@@ -23,8 +23,7 @@ export type Request = typeof Request.Type
 export const Response = Schema.Union([
   Schema.TaggedStruct("Loaded", {
     id: Schema.Number,
-    machines: Schema.Array(MachineGraph),
-    warning: Schema.UndefinedOr(Schema.String)
+    machines: Schema.Array(MachineGraph)
   }),
   Schema.TaggedStruct("Simulated", { id: Schema.Number, view: SimView }),
   Schema.TaggedStruct("Failed", { id: Schema.Number, reason: Schema.String, message: Schema.String })

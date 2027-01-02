@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/jagreehal/autovisualizer/security/advisories/new
+    about: Report security problems privately, not in a public issue.
+  - name: Documentation
+    url: https://github.com/jagreehal/autovisualizer/tree/main/docs
+    about: How-to guides, reference and explanations.
+  - name: Playground
+    url: https://auto-visualizer.vercel.app/play
+    about: Paste a machine and get its statechart. Share links make good bug reports.

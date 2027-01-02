@@ -20,7 +20,8 @@ import { parseArgs } from "node:util"
 
 import { machineFromMermaid } from "../mermaid/mermaid"
 import { defaultEmbedDir, renderMarkdown } from "./render"
-import { buildReview, renderReviewMarkdown } from "./review"
+import { renderReviewMarkdown } from "./markdown"
+import { buildReview } from "./review"
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -32,9 +33,19 @@ const { values, positionals } = parseArgs({
     diagrams: { type: "string", default: "open" },
     "app-url": { type: "string" },
     "fail-on-regression": { type: "boolean", default: false },
-    embed: { type: "string" }
+    embed: { type: "string" },
+    help: { type: "boolean", short: "h", default: false }
   }
 })
+
+if (values.help) {
+  console.log(`autovisualizer review [pathspec...] --base origin/main   review what a change did to its machines
+autovisualizer render README.md                          draw the statecharts Markdown links to as SVG
+autovisualizer mermaid diagram.mmd [-o machine.ts]       convert a Mermaid state diagram to a machine
+
+Every option: https://github.com/jagreehal/autovisualizer/blob/main/docs/action.md#the-command-line`)
+  process.exit(0)
+}
 
 if (positionals[0] === "render") {
   const { written, failed } = await renderMarkdown(positionals.slice(1), values.embed ?? defaultEmbedDir())

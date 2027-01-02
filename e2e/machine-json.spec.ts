@@ -55,14 +55,14 @@ test.describe("XState MachineJSON", () => {
 
   test("export then import gives back the same machine", async ({ visualizer }) => {
     await visualizer.goto()
-    await visualizer.sidebar.loadExample("approval")
+    await visualizer.loadExample("upload")
     const { json } = await visualizer.exportMachineJson()
 
-    await visualizer.openFile("approval.machine.json", JSON.stringify(json))
+    await visualizer.openFile("upload.machine.json", JSON.stringify(json))
 
-    await expect(visualizer.summary).toContainText("6 states")
-    await expect(visualizer.summary).toContainText("8 transitions")
-    await expect(visualizer.summary).toContainText("1 inferred")
+    await expect(visualizer.summary).toContainText("7 states")
+    await expect(visualizer.summary).toContainText("10 transitions")
+    await expect(visualizer.summary).toContainText("3 inferred")
   })
 
   test("a file that is not a definition is rejected", async ({ visualizer }) => {

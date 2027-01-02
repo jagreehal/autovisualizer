@@ -4,12 +4,13 @@
  */
 import * as XStateEffect from "@xstate/effect"
 import * as EffectModule from "effect"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { transform } from "sucrase"
 import * as XState from "xstate"
 
-import { toJson } from "./json"
+import { isString, toJson } from "./json"
 import { reviveSources } from "./revive"
+import { errorMessage } from "../lib/text"
 
 import type { AnyStateMachine } from "xstate"
 
@@ -41,25 +42,31 @@ interface MachineFactory {
 /**
  * Report every machine built through `createMachine` or `machineFromJSON`, including the
  * `createMachine` on whatever `setup`/`setupEffect` return. User code is not type-checked here, so
- * the wrappers only need to forward arguments and see what comes back.
+ * the wrappers only need to forward arguments and see what comes back. `refused` hears why XState wouldn't build one.
  */
-function instrumented(collect: Collect) {
-  const machine = (built: AnyStateMachine) => {
-    collect(built)
-    return built
+function instrumented(collect: Collect, refused: (reason: string) => void) {
+  const machine = (build: () => AnyStateMachine) => {
+    try {
+      const built = build()
+      collect(built)
+      return built
+    } catch (cause) {
+      refused(errorMessage(cause))
+      throw cause
+    }
   }
   const factory = <F extends MachineFactory>(built: F) => {
     const create = built.createMachine.bind(built)
-    built.createMachine = (...args) => machine(create(...args))
+    built.createMachine = (...args) => machine(() => create(...args))
     return built
   }
   return {
     xstate: {
       ...XState,
-      createMachine: (...args: Parameters<typeof XState.createMachine>) => machine(XState.createMachine(...args)),
+      createMachine: (...args: Parameters<typeof XState.createMachine>) => machine(() => XState.createMachine(...args)),
       setup: (...args: Parameters<typeof XState.setup>) => factory(XState.setup(...args)),
       machineFromJSON: (...[json, sources]: Parameters<typeof XState.machineFromJSON>) =>
-        machine(XState.machineFromJSON(json, reviveSources(toJson(json), sources)))
+        machine(() => XState.machineFromJSON(json, reviveSources(toJson(json), sources)))
     },
     xstateEffect: {
       ...XStateEffect,
@@ -73,15 +80,25 @@ const RUN_GRACE = "1 second"
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
 /**
- * A module that is anything you ask of it: every property, call and `new` gives back the
- * stand-in. Lets a repository's machine file import its own actions, actors and helpers.
+ * A module that is anything you ask of it: every property, call and `new` gives back a stand-in. Lets a repository's
+ * machine file import its own actions, actors and helpers. Each goes by the name it was asked for, which is what
+ * XState writes in the definition for an imported actor (`id`) or action (`toString`).
  */
-const standInHandler: ProxyHandler<() => void> = {
-  get: (_, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : standIn),
-  apply: () => standIn,
-  construct: () => standIn
-}
-const standIn = new Proxy(function () {}, standInHandler)
+const standInFor = (name: string): (() => void) =>
+  new Proxy(
+    Object.assign(function () {}, { id: name }),
+    {
+      get: (_, key) => {
+        if (key === "then") return undefined
+        if (key === Symbol.toPrimitive) return () => ""
+        if (key === "toString") return () => name
+        if (key === "id") return name
+        return standInFor(isString(key) && key !== "default" ? key : name)
+      },
+      apply: () => standInFor(name),
+      construct: () => standInFor(name)
+    }
+  )
 
 /**
  * Compile and run `code`; succeed with every machine it created, in creation order.
@@ -96,14 +113,17 @@ export const evaluate = (code: string, { standIns = false } = {}) =>
       // Wrapped factories can report the same machine twice (setup().createMachine → createMachine).
       if (!machines.includes(machine)) machines.push(machine)
     }
-    const { xstate, xstateEffect } = instrumented(collect)
+    let refused: string | undefined
+    const { xstate, xstateEffect } = instrumented(collect, (reason) => {
+      refused ??= reason
+    })
     const modules = new Map<string, object>([
       ["xstate", xstate],
       ["@xstate/effect", xstateEffect],
       ["effect", EffectModule]
     ])
     const require = (name: string) => {
-      const module = modules.get(name) ?? (standIns ? standIn : undefined)
+      const module = modules.get(name) ?? (standIns ? standInFor(name) : undefined)
       if (module === undefined)
         throw new Error(`Cannot import "${name}" here; available: ${[...modules.keys()].join(", ")}`)
       return module
@@ -111,21 +131,16 @@ export const evaluate = (code: string, { standIns = false } = {}) =>
     const exports = {}
     // Machines are usually created up front; top-level code after that (running an actor,
     // awaiting a result) is allowed to fail or hang without hiding them.
-    const warning = yield* Effect.tryPromise({
+    yield* Effect.tryPromise({
       try: () => new AsyncFunction("require", "exports", "module", compiled)(require, exports, { exports }),
-      catch: (cause) => new RunError({ message: cause instanceof Error ? cause.message : String(cause) })
+      catch: (cause) => new RunError({ message: errorMessage(cause) })
     }).pipe(
       Effect.timeoutOption(RUN_GRACE),
-      Effect.map((finished) =>
-        Option.isNone(finished) ? `Top-level code was still running after ${RUN_GRACE}.` : undefined
-      ),
-      Effect.catchTag("RunError", (error) =>
-        machines.length > 0 ? Effect.succeed(`Top-level code threw: ${error.message}`) : Effect.fail(error)
-      )
+      Effect.catchTag("RunError", (error) => (machines.length > 0 ? Effect.void : Effect.fail(error)))
     )
     if (machines.length === 0) {
       return yield* new NoMachineError({ message: "No machine found. Call createMachine (or setup().createMachine)." })
     }
     const exported = new Map(Object.entries(exports).map(([name, value]) => [value, name]))
-    return { machines: machines.map((machine) => ({ machine, name: exported.get(machine) })), warning }
+    return { machines: machines.map((machine) => ({ machine, name: exported.get(machine) })), refused }
   })

@@ -1,20 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { db } from "@/server/db"
-
-/** Liveness of the app and its Postgres connection. */
+/** Liveness of the app. It keeps nothing, so there is nothing else to be up. */
 export const Route = createFileRoute("/api/health")({
-  server: {
-    handlers: {
-      GET: async () => {
-        try {
-          const { rows } = await db().query<{ now: string }>("select now()::text as now")
-          return Response.json({ ok: true, database: "up", now: rows[0]?.now })
-        } catch (cause) {
-          console.error("health: database check failed", cause)
-          return Response.json({ ok: false, database: "down" }, { status: 503 })
-        }
-      }
-    }
-  }
+  server: { handlers: { GET: () => Response.json({ ok: true }) } }
 })
