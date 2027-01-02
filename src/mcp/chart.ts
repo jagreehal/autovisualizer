@@ -26,6 +26,18 @@ export const ChartInput = Schema.Struct({
     Schema.Array(Schema.String).annotate({ description: "Event types to send before the chart shows, in order." })
   ),
   caption: Schema.optionalKey(Schema.String.annotate({ description: "A line under the chart saying what it shows." })),
+  details: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Json).annotate({
+      description:
+        "What is known about the run the chart shows, by name: an order, a trace id, who it is for. They are listed under the chart; a web address becomes a link, and { text, href, copy: true } gives a value its own words, a link and a copy button."
+    })
+  ),
+  stateDetails: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Json)).annotate({
+      description:
+        "The same for single states, by state name: how long one took, how often it was tried. Listed beside the state when the reader points at it."
+    })
+  ),
   base: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Json).annotate({
       description:
@@ -55,6 +67,8 @@ export const ChartOutput = Schema.Struct({
   state: Schema.optionalKey(Schema.String),
   events: Schema.optionalKey(Schema.Array(Schema.String)),
   caption: Schema.optionalKey(Schema.String),
+  details: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  stateDetails: Schema.optionalKey(Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Json))),
   base: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
   walkthrough: Schema.optionalKey(
     Schema.Array(Schema.Struct({ event: Schema.String, note: Schema.optionalKey(Schema.String) }))

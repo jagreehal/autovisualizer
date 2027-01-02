@@ -30,7 +30,7 @@ Set a value as an attribute in HTML or as a property from script. Objects and ar
 | `rate` | `rate` | `number` | Speaking rate for `speak`, 0.1 to 10. |
 | `audio-src` | `audioSrc` | `string` | A recorded clip per step, `{step}` standing for its index: `audio/{step}.mp3`. A clip that can't play falls back to `speak`. |
 |  | `narrate` | `Narrate` | Audio for each step from any speech model: return a URL or a Blob, or nothing to fall back to `audio-src` and `speak`. Set it as a property: `element.narrate = async (step) => …`. |
-| `labels` | `labels` | `Record<string, string>` | The chart's own words in another language, by name: `{"next":"Étape suivante","moved":"Maintenant dans {states}."}`. The names are loading, chart (`{machine}`), live, walkthrough, previous, next, play, pause, start, moved and stayed (both `{states}`). The key, the zoom controls and the generated description are English only for now. |
+| `labels` | `labels` | `Record<string, string>` | The chart's own words in another language, by name: `{"next":"Étape suivante","moved":"Maintenant dans {states}."}`. The names are loading, chart (`{machine}`), live, details, walkthrough, previous, next, play, pause, start, moved and stayed (both `{states}`). The key, the zoom controls and the generated description are English only for now. |
 | `counts` | `counts` | `Record<string, Record<string, number>>` |  |
 | `direction` | `direction` | `"auto" \| "right" \| "down"` | right, down, or auto (the default): whichever shows the chart larger in its space. |
 | `size` | `size` | `string` | The zoom the chart opens at: `fit` shows the whole chart, and `0.8` or `80%` sets the zoom, from 0.1 to 2.5. By default a chart opens whole, or at 60% from where it starts when its labels would be too small to read whole. Readers pan to the rest. With `base` it opens whole. |
@@ -38,6 +38,8 @@ Set a value as an attribute in HTML or as a property from script. Objects and ar
 | `colors` | `colors` | `Record<string, string>` | A colour for each state, by its key or full id: any CSS colour, `{"payment":"purple","refund":"#e8a33d"}`. The state is filled with a wash of it, in light and dark themes alike. |
 | `source` | `source` | `string` | Where a state's source is, as a URL with `{path}`, `{line}` and `{column}` in it: `https://github.com/me/app/blob/main/{path}#L{line}`. Choosing a state then offers a link to where it is written, read from its `meta.location`: `{"filePath":"src/checkout.ts","line":12,"column":3}`. Web links need a path relative to the repository; an editor's (`vscode://file/{path}:{line}`) can take an absolute one. |
 | `caption` | `caption` | `string` | A caption under the chart: what it shows, for every reader. Screen readers announce it with the chart. |
+| `details` | `details` | `Record<string, JsonValue \| undefined>` | What the chart can't know about the run it shows, by name: `{"trace":"4bf92f35","customer":"ada@example.com"}`. Each value is any JSON, in a table under the chart. A web address becomes a link, and `{"text":"4bf92f35","href":"https://…","copy":true}` gives a value its own words, a link and a copy button, each only if it is there. Set it as a property whenever something changes, as with `snapshot`. It is for the reader: the chart's agent tools and exported images leave it out. |
+| `state-details` | `stateDetails` | `Record<string, Record<string, JsonValue \| undefined>>` | The same for single states, by key or full id: `{"payment":{"took":"340ms","attempts":2}}`. A state with details carries a mark, and lists them in a box beside it when a reader points at it, tabs to it or chooses it. |
 
 ## Events
 
@@ -76,6 +78,8 @@ The exact signatures are in the package's typings, `autovisualizer` (`public/emb
 | --- | --- |
 | `::part(controls)` | The buttons over the chart: undo, reset, paths, the key, zoom and layout. |
 | `::part(walkthrough)` | The bar under the chart that steps a walkthrough. |
+| `::part(details)` | The names and values under the chart, from `details`. |
+| `::part(state-details)` | The box beside a state, from `stateDetails`. |
 | `::part(caption)` | The caption under the chart. |
 | `::part(loading)` | The line shown while the machine loads. |
 | `::part(error)` | The message shown in place of a chart that couldn't be drawn. |

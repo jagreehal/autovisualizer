@@ -1,6 +1,7 @@
 import { createContext } from "react"
 
 import type { Change } from "./diff"
+import type { DetailValues } from "./Details"
 
 export type Tool = "select" | "simulate"
 
@@ -25,6 +26,15 @@ interface CanvasState extends Simulation {
   readonly changes: ReadonlyMap<string, Change>
   /** A CSS colour the page gave a state, by state id. */
   readonly colors: ReadonlyMap<string, string>
+  /** What the page tells readers about a state, by state id. */
+  readonly details: ReadonlyMap<string, DetailValues>
+  /** The state whose details are open, and which side of it they go. */
+  readonly reading: {
+    readonly id: string | undefined
+    readonly side: "right" | "bottom"
+    readonly hold: (id: string | undefined) => void
+    readonly close: () => void
+  }
   /** Edges of the way to the state the pointer is over, or the one the simulation is walking to. */
   readonly route: ReadonlySet<string>
   /** The state a click would walk the simulation to. */
@@ -45,6 +55,8 @@ export const CanvasContext = createContext<CanvasState>({
   taken: new Set(),
   changes: new Map(),
   colors: new Map(),
+  details: new Map(),
+  reading: { id: undefined, side: "right", hold: () => {}, close: () => {} },
   route: new Set(),
   canGoTo: undefined,
   focus: undefined,

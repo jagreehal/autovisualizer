@@ -15,6 +15,8 @@ interface Params {
       | { id: string; initial: string; states: Record<string, { entry?: Record<string, string> }> }
     base?: { id: string; initial: string; states: Record<string, Record<string, never>> }
     walkthrough?: ReadonlyArray<{ event: string; note?: string }>
+    details?: Record<string, number>
+    stateDetails?: Record<string, Record<string, number>>
     preset?: string
   }
 }
@@ -43,7 +45,7 @@ test.describe("The app as an MCP server", () => {
     expect(await call(request, "resources/list", {})).toContain("text/html;profile=mcp-app")
   })
 
-  test("show-statechart takes a tour, an earlier version and a look, and hands them to the chart", async ({
+  test("show-statechart takes a tour, an earlier version, details and a look, and hands them to the chart", async ({
     request
   }) => {
     const shown = await call(request, "tools/call", {
@@ -52,6 +54,8 @@ test.describe("The app as an MCP server", () => {
         definition: LIGHT,
         base: { id: "light", initial: "off", states: { off: {} } },
         walkthrough: [{ event: "TOGGLE", note: "The light comes on." }],
+        details: { order: 42 },
+        stateDetails: { on: { took: 340 } },
         preset: "ink"
       }
     })
@@ -59,6 +63,8 @@ test.describe("The app as an MCP server", () => {
     for (const part of [
       '"walkthrough":[{"event":"TOGGLE","note":"The light comes on."}]',
       '"preset":"ink"',
+      '"details":{"order":42}',
+      '"stateDetails":{"on":{"took":340}}',
       '"base":{'
     ])
       expect(shown.replaceAll("\\", "")).toContain(part)

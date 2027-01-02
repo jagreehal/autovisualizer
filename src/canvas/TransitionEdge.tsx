@@ -128,7 +128,7 @@ export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) 
               : `when ${edge.guard}`
           }
           className={cn(
-            "nodrag nopan pointer-events-auto absolute flex flex-col items-center justify-center gap-1 rounded-(--sc-event-radius) border font-semibold whitespace-nowrap",
+            "nodrag pointer-events-auto absolute flex flex-col items-center justify-center gap-1 rounded-(--sc-event-radius) border font-semibold whitespace-nowrap",
             "bg-sc-pill text-sm",
             // Dim by colour, not opacity: the pill sits on its line and must hide it.
             isDimmed || isUnused ? "border-sc-edge/45 text-sc-pill-fg/75" : "border-sc-edge/60 text-sc-pill-fg",

@@ -89,6 +89,8 @@ export const METHODS: ReadonlyArray<ApiMethod> = [
 export const PARTS = [
   { name: "controls", description: "The buttons over the chart: undo, reset, paths, the key, zoom and layout." },
   { name: "walkthrough", description: "The bar under the chart that steps a walkthrough." },
+  { name: "details", description: "The names and values under the chart, from `details`." },
+  { name: "state-details", description: "The box beside a state, from `stateDetails`." },
   { name: "caption", description: "The caption under the chart." },
   { name: "loading", description: "The line shown while the machine loads." },
   { name: "error", description: "The message shown in place of a chart that couldn't be drawn." }

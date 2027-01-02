@@ -49,15 +49,15 @@ export function takenEdges(graph: MachineGraph, taken: SimView["taken"]): Readon
     .map((edge) => edge.id)
 }
 
-/** Each coloured state's colour, by state id. A state is its key or its full id, as for counts; the id wins. */
-export function colorsByState(
+/** What a page gives for each state, named by key or full id, by state id. The id wins. */
+export function byState<Value>(
   graph: MachineGraph,
-  colors: Readonly<Record<string, string>>
-): ReadonlyMap<string, string> {
+  values: Readonly<Record<string, Value>>
+): ReadonlyMap<string, Value> {
   return new Map(
     stateKeys(graph.root).flatMap(([id, key]) => {
-      const color = colors[id] ?? colors[key]
-      return color === undefined ? [] : [[id, color] as const]
+      const value = values[id] ?? values[key]
+      return value === undefined ? [] : [[id, value] as const]
     })
   )
 }

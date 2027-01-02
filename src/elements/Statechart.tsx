@@ -8,14 +8,16 @@ import { Effect, ManagedRuntime } from "effect"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Canvas } from "@/canvas/Canvas"
+import { DetailTable, hasDetails, scrolls } from "@/canvas/Details"
 import { fontsOn, parseSize } from "@/canvas/geometry"
 import { layout } from "@/canvas/layout"
 import { diffGraphs } from "@/canvas/diff"
-import { colorsByState, countsByEdge, takenEdges } from "@/canvas/overlay"
+import { byState, countsByEdge, takenEdges } from "@/canvas/overlay"
 import { presetCss, resolved, themeOn } from "@/canvas/palette"
 import { sourceLinks } from "@/canvas/source"
 import { toSvg } from "@/canvas/svg"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import { MachineWorker } from "@/machine/client"
 import { carriesCode } from "@/machine/json"
 
@@ -166,7 +168,7 @@ interface StatechartProps {
   onStep?: (step: NarrationStep) => void
   /**
    * The chart's own words in another language, by name: `{"next":"Étape suivante","moved":"Maintenant dans {states}."}`.
-   * The names are loading, chart (`{machine}`), live, walkthrough, previous, next, play, pause, start, moved and stayed
+   * The names are loading, chart (`{machine}`), live, details, walkthrough, previous, next, play, pause, start, moved and stayed
    * (both `{states}`). The key, the zoom controls and the generated description are English only for now.
    */
   labels?: Record<string, string>
@@ -210,6 +212,18 @@ interface StatechartProps {
   source?: string
   /** A caption under the chart: what it shows, for every reader. Screen readers announce it with the chart. */
   caption?: string
+  /**
+   * What the chart can't know about the run it shows, by name: `{"trace":"4bf92f35","customer":"ada@example.com"}`. Each
+   * value is any JSON, in a table under the chart. A web address becomes a link, and `{"text":"4bf92f35","href":"https://…","copy":true}`
+   * gives a value its own words, a link and a copy button, each only if it is there. Set it as a property whenever something changes, as with `snapshot`. It is for the
+   * reader: the chart's agent tools and exported images leave it out.
+   */
+  details?: Record<string, JsonValue | undefined>
+  /**
+   * The same for single states, by key or full id: `{"payment":{"took":"340ms","attempts":2}}`. A state with details
+   * carries a mark, and lists them in a box beside it when a reader points at it, tabs to it or chooses it.
+   */
+  stateDetails?: Record<string, Record<string, JsonValue | undefined>>
 }
 
 /** One step of what `element.getRun()` gives: an event the machine took (none for the start) and where it left it. */
@@ -268,6 +282,8 @@ export default function Statechart({
   colors = NO_COLORS,
   source,
   caption,
+  details,
+  stateDetails,
   speak = false,
   voice,
   rate,
@@ -318,6 +334,8 @@ export default function Statechart({
   const [painted, setPainted] = useState<{ readonly graph: MachineGraph; readonly error: string | undefined }>()
   const onShown = useCallback((of: MachineGraph, error: string | undefined) => setPainted({ graph: of, error }), [])
   const [width, setWidth] = useState(0)
+  // The height of what is under the canvas: details, caption and walkthrough.
+  const [below, setBelow] = useState(0)
   // A comparison opens whole: a change out of sight is one a reader misses.
   const opensAt = parseSize(size) ?? (base === undefined ? undefined : "fit")
   // replay() runs in the same tick the graph loads, before its state is visible: read the graph from here.
@@ -592,7 +610,7 @@ export default function Statechart({
         title: options.title ?? `${graph.id} statechart`,
         stepMs: options.stepMs,
         changes: diffed?.changes,
-        colors: resolved(colorsByState(graph, colors), anchor.current),
+        colors: resolved(byState(graph, colors), anchor.current),
         theme: themeOn(element, dark ? "dark" : "light", look, anchor.current)
       })
     }
@@ -706,30 +724,41 @@ export default function Statechart({
     [sim, sendEvent, forward, graph, moved]
   )
 
+  const hasCanvas = graph !== undefined && failure === undefined
   useEffect(() => {
     const element = anchor.current
     if (element === null) return
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    const observer = new ResizeObserver(() => {
+      setWidth(element.clientWidth)
+      setBelow(element.clientHeight - (canvasBox.current?.clientHeight ?? element.clientHeight))
+    })
     observer.observe(element)
+    if (canvasBox.current !== null) observer.observe(canvasBox.current)
     return () => observer.disconnect()
-  }, [])
+  }, [hasCanvas])
 
   // Size the element to the chart, unless the page sets a height (page.ts reads --autoviz-fit).
   useEffect(() => {
     const element = host()
-    if (element === null || chartSize === undefined || width === 0 || anchor.current === null) return
-    // The walkthrough bar and anything else under the canvas.
-    const below = anchor.current.clientHeight - (canvasBox.current?.clientHeight ?? 0)
+    if (element === null || chartSize === undefined || width === 0) return
     // At the start of a frame, before the browser reports sizes: React may commit while it does, and a box resized
     // then is an error on the page.
     const frame = requestAnimationFrame(() => fitTo(element, chartSize, width, opensAt, below))
     return () => cancelAnimationFrame(frame)
-  }, [chartSize, width, opensAt, walkthrough.length, caption])
+  }, [chartSize, width, opensAt, below])
 
   // Read when the chart or its scheme changes, not on every render.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const fonts = useMemo(() => fontsOn(anchor.current), [graph, dark, preset])
-  const stateColors = useMemo(() => (graph === undefined ? undefined : colorsByState(graph, colors)), [graph, colors])
+  const stateColors = useMemo(() => (graph === undefined ? undefined : byState(graph, colors)), [graph, colors])
+
+  const aboutStates = useMemo(
+    () =>
+      graph === undefined || stateDetails === undefined
+        ? undefined
+        : new Map([...byState(graph, stateDetails)].filter(([, about]) => hasDetails(about))),
+    [graph, stateDetails]
+  )
 
   const edgeCounts = useMemo(() => (graph === undefined ? undefined : countsByEdge(graph, counts)), [graph, counts])
   const sources = useMemo(
@@ -780,6 +809,7 @@ export default function Statechart({
               graph={drawnGraph ?? graph}
               changes={diffed?.changes}
               colors={stateColors}
+              details={aboutStates}
               simulation={simulation}
               sources={sources}
               opened={opened}
@@ -801,6 +831,21 @@ export default function Statechart({
               onShown={onShown}
             />
           </div>
+          {details !== undefined && hasDetails(details) && (
+            <div
+              part="details"
+              role="group"
+              aria-label={say("details")}
+              // It scrolls when there is more than fits, and a keyboard scrolls what it can reach.
+              tabIndex={0}
+              className={cn(
+                scrolls,
+                "max-h-[min(8rem,40%)] shrink-0 border-t border-[var(--autoviz-border,var(--sc-edge))] px-4 py-2.5"
+              )}
+            >
+              <DetailTable details={details} />
+            </div>
+          )}
           {caption !== undefined && (
             <p
               part="caption"

@@ -25,6 +25,7 @@ import {
   tintOutline
 } from "./figure"
 import { finalTone } from "./final-tone"
+import { StateDetails, detailsInWords } from "./Details"
 import { chipLabel, chipsOf } from "./geometry"
 import { SIZE } from "./layout"
 import { CHANGE_COLOR, CanvasContext, dimmed } from "./canvas-context"
@@ -208,7 +209,7 @@ function FigureOutline({ figure, width, height, paint, dashed, active, apart, ar
 
 export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFlowNode>) {
   const { state, machineId, isRoot, isInitial, isRegion, isUnreachable, hasUnresolved } = data
-  const { active, selected, changes, colors, canGoTo, cursor } = use(CanvasContext)
+  const { active, selected, changes, colors, details, reading, canGoTo, cursor } = use(CanvasContext)
   const change = changes.get(state.id)
   // A diff's marks win over the page's colours, and those over the state's own `color:` tag.
   const color = change === undefined ? (colors.get(state.id) ?? tagColor(state.tags)) : CHANGE_COLOR[change]
@@ -218,6 +219,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
   const isParent = state.children.length > 0
   const figure = isParent ? undefined : figureOf(state.tags)
   const apart = isUnreachable || color !== undefined
+  const about = isRoot ? undefined : details.get(state.id)
   const decorations = (
     <>
       <Handle type="target" position={Position.Left} className="!invisible" />
@@ -244,12 +246,25 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
           tip="A transition function here computes its target; the graph can't show where it goes."
         />
       )}
+      {about !== undefined && (
+        <StateDetails
+          name={state.key}
+          details={about}
+          open={reading.id === state.id}
+          side={reading.side}
+          onFocused={(inside) => reading.hold(inside ? state.id : undefined)}
+          onClose={reading.close}
+        />
+      )}
     </>
   )
-  const described = change === undefined ? undefined : `${change} in this change`
+  const described =
+    [change === undefined ? undefined : `${change} in this change`, about && detailsInWords(about)]
+      .filter(Boolean)
+      .join(". ") || undefined
   const chips = chipsOf(state)
   // One state takes Tab; the arrow keys move between the rest.
-  const reach = { tabIndex: cursor === state.id ? 0 : -1, "data-state": state.id } as const
+  const reach = { tabIndex: cursor === state.id ? 0 : -1, "data-state-id": state.id } as const
   const ringed = isActive && !isParent
   const focus = cn(
     "focus-visible:outline-3 focus-visible:outline-sc-node-fg focus-visible:outline-solid",

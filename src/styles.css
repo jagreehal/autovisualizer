@@ -329,6 +329,18 @@
   }
 }
 
+/* A shadow on the edge with more beyond it: covers that scroll with the list hide each shadow at its own end. */
+.sc-scroll {
+
+  --shade: color-mix(in srgb, var(--foreground) 22%, transparent);
+  background:
+    linear-gradient(var(--cover, var(--background)) 40%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--cover, var(--background)) 60%) bottom / 100% 24px no-repeat local,
+    linear-gradient(var(--shade), transparent) top / 100% 8px no-repeat scroll,
+    linear-gradient(transparent, var(--shade)) bottom / 100% 8px no-repeat scroll,
+    var(--cover, var(--background));
+}
+
 /* In an embed, a vertical swipe scrolls the page; two fingers still pan and zoom the chart.
    No pointer query: touch laptops report a fine pointer, and a mouse ignores touch-action. */
 [data-compact] .react-flow__pane {

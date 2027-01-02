@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { colorsByState, countsByEdge, takenEdges } from "./overlay"
+import { byState, countsByEdge, takenEdges } from "./overlay"
 
 import type { MachineGraph, StateGraphEdge, StateGraphNode } from "@/machine/graph"
 
@@ -96,9 +96,9 @@ describe("takenEdges of numbered transitions", () => {
   })
 })
 
-describe("colorsByState", () => {
+describe("byState", () => {
   it("colours a state named by key or by full id, the id winning", () => {
-    const colors = colorsByState(graph, { validate: "red", fetchRate: "blue", "transfer.fetchRate": "#7c3aed" })
+    const colors = byState(graph, { validate: "red", fetchRate: "blue", "transfer.fetchRate": "#7c3aed" })
     expect([...colors]).toEqual([
       ["transfer.validate", "red"],
       ["transfer.fetchRate", "#7c3aed"]

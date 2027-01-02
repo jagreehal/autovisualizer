@@ -145,6 +145,42 @@ For a machine that runs somewhere else, give the chart its state as it changes. 
 
 To show stored state once, with nothing live, the `snapshot` attribute alone is enough. A snapshot says where a machine is, not how it got there, so the transition shown is each one that leads from the states it was in to those it newly entered.
 
+### Say which run it is
+
+A chart knows its machine, and your page knows the rest: whose order it is, which trace to open, how long the payment took. `details` says it about the run, in a table under the chart. `stateDetails` says it about single states, in a box beside each one:
+
+```js
+chart.details = {
+  customer: "ada@example.com",
+  trace: { text: "4bf92f35", href: "https://traces.example.com/4bf92f35", copy: true }
+}
+chart.stateDetails = {
+  payment: { took: "340ms", attempts: 2 }
+}
+```
+
+Nothing shows until you set them. A state with details carries a small mark. Its box opens when a reader points at the state, reaches it by keyboard or taps it. Choosing the state keeps the box open until they press Escape or click elsewhere. Tab goes from the state into its box.
+
+Set either again each time something changes, and the machine stays where it is. To keep them in step with an actor:
+
+```js
+const stopFollowing = chart.follow(actor)
+const show = () => {
+  const { context } = actor.getSnapshot()
+  chart.details = { customer: context.email, attempts: context.attempts }
+}
+show()
+const updates = actor.subscribe(show)
+// When the page is done with the run: stopFollowing() and updates.unsubscribe().
+```
+
+- A value is any JSON. A web address becomes a link. Any other object is a table of its own, and a value set to `undefined` is left out.
+- Spell a value out as `{ text, href, copy }`, with only the parts you want. `href` makes the text a link. `copy: true` adds a button that copies the text, and `copy: "4bf92f3577b34da6a3ce929d0e0e4736"` copies something else, such as the whole of an id you show in short. The button needs a page served over HTTPS, and an iframe needs `allow="clipboard-write"`.
+- For details that don't change, the attributes are enough: `details='{"order":42}'` and `state-details='{"payment":{"took":"340ms"}}'`.
+- Long lists scroll: the table past 128px, or 40% of a short chart, and the box past 240px. Put what readers need first.
+- Everyone who can open the page can read them, so send only what those readers may see. The chart's agent tools (`tools`), `getState()` and exported SVGs leave them out.
+- Style them with `auto-visualizer ::part(details)` and `auto-visualizer ::part(state-details)`. Screen readers read a state's details with the state. Changes are not announced.
+
 ## Link states to their source
 
 Tell a chart where its code lives, and choosing a state offers a link to the line that state is written on:
@@ -211,7 +247,7 @@ The chart tries `narrate` first, then the `audio-src` clip, then `speak`, and wa
 
 `direction` and `size` set which way the chart flows and the zoom it opens at. Both are described in the [attribute table](#attributes).
 
-The chart shows states and events only, so it leaves the machine's name to your page. The mouse wheel and a one-finger swipe scroll the page; drag with the mouse, or use two fingers, to pan and zoom the chart. The last button in the chart's control bar shows it full screen; inside an iframe, give the iframe `allow="fullscreen"` to show it. Charts load as they near the viewport, so a page with ten charts loads the ones your readers reach. Without a `height` in your CSS, the element sizes itself to the chart once it has drawn, between 240px and 720px tall plus the walkthrough bar, which moves what is below it. A `height` in your CSS overrides that and holds the place from the start: `auto-visualizer { display: flow-root; height: 480px }`. **Copy embed** in [the playground](playground.md#export) writes the height that suits the machine. It renders in a shadow root, so your page's styles don't reach in and its styles don't leak out.
+The chart shows states and events only, so it leaves the machine's name to your page. The mouse wheel and a finger swiped up or down scroll the page. Drag with the mouse, or swipe sideways, to pan the chart, and pinch to zoom it. The last button in the chart's control bar shows it full screen; inside an iframe, give the iframe `allow="fullscreen"` to show it. Charts load as they near the viewport, so a page with ten charts loads the ones your readers reach. Without a `height` in your CSS, the element sizes itself to the chart once it has drawn, from 240px to 720px for the drawing, plus any details, caption and walkthrough bar under it, which moves what is below it. A `height` in your CSS overrides that and holds the place from the start: `auto-visualizer { display: flow-root; height: 480px }`. **Copy embed** in [the playground](playground.md#export) writes the height that suits the machine. It renders in a shadow root, so your page's styles don't reach in and its styles don't leak out.
 
 One bar in the bottom-left corner holds the chart's controls. Undo takes back the last event and reset starts over; a `live` chart has neither, since its machine is the page's. The paths button lists the fewest events from the start to each state, or says there is no way there; choosing one starts over and walks it. It reads the drawn chart, so a guard may send the machine elsewhere: the walk shows where it really goes. A `live` chart has no paths button. The key button says what each mark on the chart means, listing only the marks that chart draws, and gives in full any condition a label cuts short. Readers explore by clicking: an event sends it, and a state walks the machine there by the shortest run of events, with the way shown on hover. Turn on inspect, and hovering a state picks out its own transitions. When an event is sent, a dot travels the transition it took; readers who ask for less motion don't get the dot.
 
@@ -359,7 +395,9 @@ From React, set `walkthrough`, `counts`, `input` and `context` as JSON strings w
 | `base` | The machine before a change, as MachineJSON or `#id` of an element holding it. The chart shows the change: added states and transitions in green, removed ones dashed and red, and a state the change left unreachable flagged. |
 | `colors` | A colour per state, as JSON keyed by state key or full id: `colors='{"payment":"purple","refund":"#e8a33d"}'`. Any CSS colour; the state gets a wash of it in light and dark themes alike. |
 | `source` | Where a state's code is, as a URL with `{path}`, `{line}` and `{column}` in it. See [Link states to their source](#link-states-to-their-source). |
+| `details` | What the chart can't know about the run it shows, as JSON by name: `details='{"order":42}'`. Listed in a table under the chart. See [Say which run it is](#say-which-run-it-is). |
+| `state-details` | The same for single states, as JSON keyed by state key or full id: `state-details='{"payment":{"took":"340ms"}}'`. Listed in a box beside the state. |
 | `caption` | A line under the chart saying what it shows. Screen readers announce the chart by it. |
-| `labels` | The chart's own words in another language, as JSON by name: `labels='{"next":"Étape suivante","moved":"Maintenant dans {states}."}'`. The names are `loading`, `chart` (`{machine}`), `live`, `walkthrough`, `previous`, `next`, `play`, `pause`, `start`, `moved` and `stayed` (both `{states}`). The key, the zoom controls and the generated description are English only for now. |
+| `labels` | The chart's own words in another language, as JSON by name: `labels='{"next":"Étape suivante","moved":"Maintenant dans {states}."}'`. The names are `loading`, `chart` (`{machine}`), `live`, `details`, `walkthrough`, `previous`, `next`, `play`, `pause`, `start`, `moved` and `stayed` (both `{states}`). The key, the zoom controls and the generated description are English only for now. |
 
 A state's `description` (XState's own field) is drawn under its name, wrapped to fit.

@@ -3,6 +3,7 @@ import { finalTone } from "./final-tone"
 import { allStates } from "../machine/graph"
 
 import type { Change } from "./diff"
+import type { DetailValues } from "./Details"
 import type { Laidout } from "./layout"
 import type { MachineGraph } from "@/machine/graph"
 
@@ -13,10 +14,11 @@ export interface KeyProps {
   readonly simulating: boolean
   readonly counts: ReadonlyMap<string, number>
   readonly changes: ReadonlyMap<string, Change>
+  readonly details: ReadonlyMap<string, DetailValues>
 }
 
 /** The marks this chart draws, in the order a reader meets them. */
-export function marksOn({ graph, laidout, simulating, counts, changes }: KeyProps) {
+export function marksOn({ graph, laidout, simulating, counts, changes, details }: KeyProps) {
   const states = allStates(graph.root)
   const finals = states.filter((state) => state.kind === "final").map((state) => finalTone(state.tags))
   const kinds = new Set(graph.edges.map((edge) => edge.kind))
@@ -41,6 +43,7 @@ export function marksOn({ graph, laidout, simulating, counts, changes }: KeyProp
     ["error", icons.has("error")],
     ["unreachable", laidout.nodes.some((node) => node.data.isUnreachable)],
     ["unused", [...counts.values()].includes(0)],
+    ["details", details.size > 0],
     ["added", changed.has("added")],
     ["removed", changed.has("removed")]
   ] as const

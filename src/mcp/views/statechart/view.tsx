@@ -30,7 +30,8 @@ export default function StatechartView() {
         The tool returned no chart to draw.
       </p>
     )
-  const { definition, state, events, caption, base, walkthrough, preset, direction } = chart.value
+  const { definition, state, events, caption, details, stateDetails, base, walkthrough, preset, direction } =
+    chart.value
   return (
     <main className={theme === "dark" ? "dark" : undefined} style={{ height: walkthrough === undefined ? 480 : 540 }}>
       <Statechart
@@ -39,6 +40,8 @@ export default function StatechartView() {
         // As a list: an event's name may have a space in it.
         events={events === undefined ? undefined : JSON.stringify(events)}
         caption={caption}
+        details={details === undefined ? undefined : ownCopy(details)}
+        stateDetails={stateDetails === undefined ? undefined : ownCopy(stateDetails)}
         base={base === undefined ? undefined : ownCopy(base)}
         walkthrough={walkthrough?.map((step) => ({ ...step }))}
         preset={preset}

@@ -47,6 +47,8 @@ npx mcp-use client local tools call show-statechart '{"definition":{"id":"light"
 | `state` | The state to open in, as its path: `payment.processing`. |
 | `events` | Event types to send before the chart shows, in order. |
 | `caption` | A line under the chart saying what it shows. |
+| `details` | What is known about the run the chart shows, by name: an order, a trace id. They are listed under the chart. |
+| `stateDetails` | The same for single states, by state name: how long one took. They are listed beside the state when the reader points at it. |
 | `base` | An earlier version of the machine, as MachineJSON, to show a change. What the definition added is marked, and what it dropped is drawn back in as removed. |
 | `walkthrough` | A guided tour: an array of `{ event, note? }`. The reader steps or plays through the events, each with its note under the chart. |
 | `preset` | A look for the chart: `pine`, `ink`, `paper`, `blueprint`, `contrast`, `mono`, `dusk`, `ocean` or `rose`. |

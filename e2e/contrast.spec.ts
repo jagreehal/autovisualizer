@@ -105,7 +105,10 @@ async function charts(page: Page, baseURL: string | undefined, attributes: strin
     [
       `<script type="application/json" id="before">${JSON.stringify(BEFORE)}</script>` +
         chart("plain", "") +
-        chart("walk", `walkthrough='${walk}' caption="Checkout"`) +
+        chart(
+          "walk",
+          `walkthrough='${walk}' caption="Checkout" details='{"order":42,"site":"https://example.com"}' state-details='{"cart":{"took":"3s"}}'`
+        ) +
         chart("stepped", `events="CHECKOUT PAY DECLINED"`) +
         `<auto-visualizer id="coded" ${attributes} events="ENTER" style="height: 460px; display: block"><script type="text/typescript">${CODED}</script></auto-visualizer>` +
         `<auto-visualizer id="changed" ${attributes} base="#before" definition='${JSON.stringify(MACHINE)}' style="height: 460px; display: block"></auto-visualizer>`,
