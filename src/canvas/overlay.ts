@@ -56,7 +56,7 @@ export function byState<Value>(
 ): ReadonlyMap<string, Value> {
   return new Map(
     stateKeys(graph.root).flatMap(([id, key]) => {
-      const value = values[id] ?? values[key]
+      const value = values[Object.hasOwn(values, id) ? id : key]
       return value === undefined ? [] : [[id, value] as const]
     })
   )

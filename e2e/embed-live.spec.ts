@@ -52,6 +52,33 @@ test.describe("<auto-visualizer> on a running machine", () => {
     await expect(page.locator("#misfit").getByRole("alert")).toContainText("The snapshot can't be restored")
   })
 
+  test("draws a run with nothing to say, and keeps a reader's place when a state has no more to say", async ({
+    page,
+    baseURL
+  }) => {
+    const json = `<script type="application/json">${TOGGLE_JSON}</script>`
+    await docsPage(
+      page,
+      baseURL,
+      `<auto-visualizer id="none" details="null" state-details="null">${json}</auto-visualizer>
+       <auto-visualizer id="on" state-details='{"on":null}'>${json}</auto-visualizer>`
+    )
+    for (const id of ["none", "on"]) await expect(page.locator(`#${id}`)).toHaveAttribute("data-chart", "ready")
+
+    const chart = page.locator("#on")
+    const say = (stateDetails: Record<string, Record<string, string>>) =>
+      chart.evaluate((element, given) => Object.assign(element, { stateDetails: given }), stateDetails)
+    await say({ on: { site: "https://example.com" } })
+    const state = chart.getByRole("group", { name: "on", exact: true })
+    await state.focus()
+    await expect(chart.getByRole("dialog")).toBeVisible()
+    await page.keyboard.press("Tab")
+    await expect(state).not.toBeFocused()
+    await say({})
+    await expect(chart.getByRole("dialog")).toHaveCount(0)
+    await expect(state).toBeFocused()
+  })
+
   test("lists what the page knows about the run, and keeps it up to date", async ({ page, baseURL }) => {
     await docsPage(
       page,

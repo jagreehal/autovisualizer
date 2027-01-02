@@ -223,12 +223,12 @@ interface StatechartProps {
    * gives a value its own words, a link and a copy button, each only if it is there. Set it as a property whenever something changes, as with `snapshot`. It is for the
    * reader: the chart's agent tools and exported images leave it out.
    */
-  details?: Record<string, DetailValue | undefined>
+  details?: Record<string, DetailValue | undefined> | null
   /**
    * The same for single states, by key or full id: `{"payment":{"took":"340ms","attempts":2}}`. A state with details
    * carries a mark, and lists them in a box beside it when a reader points at it, tabs to it or chooses it.
    */
-  stateDetails?: Record<string, Record<string, DetailValue | undefined>>
+  stateDetails?: Record<string, Record<string, DetailValue | undefined> | null> | null
 }
 
 /** One step of what `element.getRun()` gives: an event the machine took (none for the start) and where it left it. */
@@ -759,9 +759,13 @@ export default function Statechart({
 
   const aboutStates = useMemo(
     () =>
-      graph === undefined || stateDetails === undefined
+      graph === undefined
         ? undefined
-        : new Map([...byState(graph, stateDetails)].filter(([, about]) => hasDetails(about))),
+        : new Map(
+            [...byState(graph, stateDetails ?? {})].flatMap(([id, about]) =>
+              hasDetails(about) ? [[id, about] as const] : []
+            )
+          ),
     [graph, stateDetails]
   )
 
@@ -836,7 +840,7 @@ export default function Statechart({
               onShown={onShown}
             />
           </div>
-          {details !== undefined && hasDetails(details) && (
+          {hasDetails(details) && (
             <div
               part="details"
               role="group"
