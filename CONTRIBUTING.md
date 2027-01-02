@@ -69,16 +69,16 @@ The other pages in `docs/` are written by hand.
 
 ## Browsers
 
-The end-to-end suite runs in Chromium. That is the only engine the whole suite covers.
+The end-to-end suite runs in Chromium. `e2e/phone.spec.ts` uses a phone's screen size and touch.
 
-Firefox and WebKit runs are being added. The Playwright config has projects for both that run the element's lifecycle tests and the landing page tests. They are off by default, because each needs its browser installed:
+CI also runs the element's lifecycle, landing page and phone tests in Firefox and WebKit, and reports them without blocking a merge. To run them yourself, install both browsers first:
 
 ```bash
 pnpm exec playwright install firefox webkit
 BROWSERS=all pnpm test:e2e --project=firefox --project=webkit
 ```
 
-Until those runs are settled, treat Firefox and WebKit as not yet verified, and say so in docs you write.
+If Firefox stops with "Could not find profile folder" on macOS, give it a home of its own: `CFFIXED_USER_HOME=$(mktemp -d) BROWSERS=all pnpm test:e2e --project=firefox`.
 
 ## Where things are
 

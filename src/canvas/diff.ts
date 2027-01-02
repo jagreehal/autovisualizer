@@ -4,7 +4,9 @@
  */
 import { allStates, parentsOf } from "../machine/graph"
 
-import type { MachineGraph, StateGraphEdge, StateGraphNode } from "@/machine/graph"
+import { unpaired } from "./pair"
+
+import type { MachineGraph, StateGraphNode } from "@/machine/graph"
 
 export type Change = "added" | "removed"
 
@@ -13,9 +15,6 @@ export interface Diffed {
   /** What changed, by state id and by edge id. Unchanged states and edges are left out. */
   readonly changes: ReadonlyMap<string, Change>
 }
-
-// With its condition: a transition now taken under another one is drawn as it was and as it is.
-const edgeKey = (edge: StateGraphEdge) => [edge.source, edge.kind, edge.label, edge.target, edge.guard].join("\u0000")
 
 /** `after`, with what `before` had and `after` dropped put back, and every difference marked. */
 export function diffGraphs(before: MachineGraph, after: MachineGraph): Diffed {
@@ -76,11 +75,9 @@ export function diffGraphs(before: MachineGraph, after: MachineGraph): Diffed {
     source: was(rename(edge.source)),
     target: was(rename(edge.target))
   }))
-  const oldKeys = new Set(oldEdges.map(edgeKey))
-  const afterKeys = new Set(after.edges.map(edgeKey))
-  for (const edge of after.edges) if (!oldKeys.has(edgeKey(edge))) changes.set(edge.id, "added")
-  const lost = oldEdges
-    .filter((edge) => !afterKeys.has(edgeKey(edge)))
+  const { added, removed: dropped } = unpaired(oldEdges, after.edges)
+  for (const edge of added) changes.set(edge.id, "added")
+  const lost = dropped
     // Nothing to send: the machine on the page doesn't have it any more.
     .map((edge) => ({ ...edge, id: `removed:${edge.id}`, eventJson: undefined }))
   for (const edge of lost) changes.set(edge.id, "removed")

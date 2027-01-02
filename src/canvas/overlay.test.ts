@@ -69,8 +69,13 @@ describe("takenEdges", () => {
     const branchy: MachineGraph = {
       ...graph,
       edges: [
-        { ...edge("transfer.validate", "go", "transfer.fetchRate"), id: "transfer.validate:0:0", branch: 1 },
-        { ...edge("transfer.validate", "go", "transfer.done"), id: "transfer.validate:0:1", branch: 2 },
+        {
+          ...edge("transfer.validate", "go", "transfer.fetchRate"),
+          id: "transfer.validate:0:0",
+          branch: 1,
+          inferred: true
+        },
+        { ...edge("transfer.validate", "go", "transfer.done"), id: "transfer.validate:0:1", branch: 2, inferred: true },
         { ...edge("transfer.fetchRate", "ok", "transfer.done"), id: "transfer.fetchRate:0:0" }
       ]
     }
@@ -80,6 +85,14 @@ describe("takenEdges", () => {
         { transition: "transfer.fetchRate:0", targets: ["transfer.done"] }
       ])
     ).toEqual(["transfer.validate:0:1", "transfer.fetchRate:0:0"])
+  })
+})
+
+describe("takenEdges of numbered transitions", () => {
+  it("includes one that stays where it is, which has no target to go to", () => {
+    const stays = { ...edge("transfer.validate", "go", "transfer.validate"), id: "transfer.validate:1:0", branch: 2 }
+    const taken = [{ transition: "transfer.validate:1", targets: [] }]
+    expect(takenEdges({ ...graph, edges: [stays] }, taken)).toEqual(["transfer.validate:1:0"])
   })
 })
 

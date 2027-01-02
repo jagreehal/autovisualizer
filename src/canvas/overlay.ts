@@ -1,3 +1,5 @@
+import { transitionOf } from "../machine/graph"
+
 import type { MachineGraph, StateGraphEdge, StateGraphNode } from "@/machine/graph"
 import type { SimView } from "@/machine/simulate"
 
@@ -40,8 +42,8 @@ export function takenEdges(graph: MachineGraph, taken: SimView["taken"]): Readon
     .filter((edge) =>
       taken.some(
         (t) =>
-          t.transition === edge.id.slice(0, edge.id.lastIndexOf(":")) &&
-          (edge.branch === undefined || t.targets.includes(edge.target))
+          t.transition === transitionOf(edge) &&
+          (edge.branch === undefined || !edge.inferred || t.targets.includes(edge.target))
       )
     )
     .map((edge) => edge.id)

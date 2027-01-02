@@ -18,7 +18,7 @@ const TAG = "auto-visualizer"
 // without JavaScript keeps; it is hidden once the chart draws.
 const style = document.createElement("style")
 style.textContent = [
-  `:where(${TAG}){display:block;position:relative;height:var(--autoviz-fit,480px)}`,
+  `:where(${TAG}){display:flow-root;position:relative;height:var(--autoviz-fit,480px)}`,
   `:where(${TAG}:not([data-chart]):not(:has(> :not(script,[data-mountly-embed-root]))))::before{content:var(--autoviz-loading,"Loading statechart…");position:absolute;inset:0;display:grid;place-items:center;font:500 0.8125rem/1 system-ui,sans-serif;opacity:.65;border:1px dashed color-mix(in srgb,currentColor 25%,transparent);border-radius:8px}`,
   // The site's own shadcn tokens, under names the chart's shadow root doesn't declare over.
   `${TAG}[preset="shadcn"]{${PAGE_TOKENS.map((name) => `--autoviz-page-${name}:var(--${name})`).join(";")}}`,

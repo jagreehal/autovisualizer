@@ -11,6 +11,8 @@ test.describe("Landing page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Your state machine is already a diagram")
     await expect(page.getByRole("contentinfo")).toContainText("not affiliated with or endorsed by Stately")
 
+    // Firefox and WebKit log an error for a script still loading when its page is left.
+    await expect(page.locator("auto-visualizer").first()).toHaveAttribute("data-chart", "ready")
     await page.getByRole("link", { name: "Paste a machine" }).click()
     await expect(page).toHaveURL(/\/play$/)
     await expect(page.getByRole("status", { name: "Graph summary" })).toContainText("machine: checkout")

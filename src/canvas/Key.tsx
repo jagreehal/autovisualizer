@@ -2,10 +2,21 @@
  * The key: what each mark on this chart means, for readers who don't know statechart notation.
  * It lists only the marks the chart draws.
  */
-import { LogInIcon, CircleCheckIcon, CircleDotIcon, CircleXIcon, ClockIcon, InfoIcon, WorkflowIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  LogInIcon,
+  CircleCheckIcon,
+  CircleDotIcon,
+  CircleXIcon,
+  ClockIcon,
+  InfoIcon,
+  WorkflowIcon
+} from "lucide-react"
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { pathsOf } from "@/machine/graph"
 
+import { branchName, isGuardCut } from "./geometry"
 import { marksOn } from "./marks"
 
 import type { KeyProps, Mark } from "./marks"
@@ -56,7 +67,7 @@ const MARKS = {
     means: "What a state runs as the machine enters it (entry) or leaves it (exit)"
   },
   guard: {
-    mark: <span className="font-mono text-xs">[n &gt; 2]</span>,
+    mark: <span className="font-mono text-[11px] tracking-tighter whitespace-nowrap">[n &gt; 2]</span>,
     means: "The condition a transition is taken under"
   },
   invoke: {
@@ -70,7 +81,7 @@ const MARKS = {
         <span className="relative text-[10px] font-bold text-sc-pill">1</span>
       </span>
     ),
-    means: "One of the targets a guard chooses between"
+    means: "Which of an event's choices this is"
   },
   inferred: {
     mark: <span className={`${line} border-dashed`} />,
@@ -94,6 +105,33 @@ const MARKS = {
     means: "Removed in this change"
   }
 } satisfies Record<Mark, { readonly mark: React.ReactNode; readonly means: string }>
+
+/** The conditions the labels cut short. Hovering a label gives them too, where there is a pointer to hover with. */
+function Conditions({ graph, changes }: KeyProps) {
+  const cut = graph.edges.filter(isGuardCut)
+  if (cut.length === 0) return null
+  const { paths } = pathsOf(graph.root)
+  return (
+    <>
+      <p className="mt-4 mb-2 text-xs font-medium text-muted-foreground">Conditions in full</p>
+      <dl className="flex flex-col gap-2 text-sm wrap-anywhere">
+        {cut.map((edge) => (
+          <div key={edge.id}>
+            <dt className="flex flex-wrap items-center gap-x-1.5">
+              <span className="font-semibold">{branchName(edge)}</span>
+              {paths.get(edge.source) ?? edge.source}
+              <ArrowRightIcon aria-label="to" className="size-3 shrink-0" />
+              {paths.get(edge.target) ?? edge.target}
+              {changes.has(edge.id) && <span className="text-xs text-muted-foreground">({changes.get(edge.id)})</span>}
+            </dt>
+            <dd className="font-mono text-xs whitespace-break-spaces text-muted-foreground">{edge.guard}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )
+}
+
 export function Key({ className, ...chart }: KeyProps & { readonly className: string }) {
   return (
     <Popover>
@@ -102,7 +140,11 @@ export function Key({ className, ...chart }: KeyProps & { readonly className: st
           <InfoIcon className="size-4" />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-72 border-[var(--autoviz-border,var(--sc-edge))]">
+      <PopoverContent
+        side="top"
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) w-72 overflow-auto border-[var(--autoviz-border,var(--sc-edge))]"
+      >
         <p className="mb-2 text-xs font-medium text-muted-foreground">Key</p>
         <ul className="flex flex-col gap-2 text-sm">
           {marksOn(chart).map((mark) => (
@@ -114,6 +156,7 @@ export function Key({ className, ...chart }: KeyProps & { readonly className: st
             </li>
           ))}
         </ul>
+        <Conditions {...chart} />
       </PopoverContent>
     </Popover>
   )

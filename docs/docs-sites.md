@@ -14,6 +14,14 @@ Every recipe loads the same module script, pinned to a version:
 <script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
 ```
 
+Add this to the site's CSS, so pages stay still while charts load:
+
+```css
+auto-visualizer { display: flow-root; height: 480px }
+```
+
+This covers charts written as the element. A Markdown fence takes the height of its code block until the script replaces it.
+
 ### 2. A chart in a page
 
 Where a page passes HTML through untouched, write the element with its machine inside it:

@@ -21,6 +21,7 @@ Load the script once, then write the machine inside the tag:
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
+<style>auto-visualizer { display: flow-root; height: 480px }</style>
 
 <auto-visualizer>
   <script type="text/typescript">
@@ -34,7 +35,7 @@ Load the script once, then write the machine inside the tag:
 </auto-visualizer>
 ```
 
-The version in the address keeps a published page on the release you tested; the snippets here name the current one.
+The `<style>` keeps the page still while the chart loads. Leave it out and the chart sizes itself once it has drawn. The version in the address keeps a published page on the release you tested; the snippets here name the current one.
 
 The inner `<script type="text/typescript">` keeps the source as raw text, so `<` and `>` in TypeScript survive, and the browser neither runs it nor shows it. Or point at a file: `<auto-visualizer src="/machines/checkout.ts">`.
 
@@ -73,7 +74,7 @@ Everything the element needs is bundled, so this installs no dependencies. `impo
 
 ## Browser support
 
-Tested in Chromium; see [CONTRIBUTING](CONTRIBUTING.md#browsers) for the Firefox and WebKit status.
+Tested in Chromium, with the element and phone tests in Firefox and WebKit too: see [CONTRIBUTING](CONTRIBUTING.md#browsers).
 
 The embed needs a browser with ES modules, shadow DOM, CSS `light-dark()` and relative colour syntax.
 

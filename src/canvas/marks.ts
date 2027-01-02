@@ -20,6 +20,8 @@ export function marksOn({ graph, laidout, simulating, counts, changes }: KeyProp
   const states = allStates(graph.root)
   const finals = states.filter((state) => state.kind === "final").map((state) => finalTone(state.tags))
   const kinds = new Set(graph.edges.map((edge) => edge.kind))
+  // A branch number takes the place of an icon.
+  const icons = new Set(graph.edges.filter((edge) => edge.branch === undefined).map((edge) => edge.kind))
   const changed = new Set(changes.values())
   const marks = [
     ["active", simulating],
@@ -34,9 +36,9 @@ export function marksOn({ graph, laidout, simulating, counts, changes }: KeyProp
     ["branch", graph.edges.some((edge) => edge.branch !== undefined)],
     ["inferred", graph.edges.some((edge) => edge.inferred)],
     ["always", kinds.has("always")],
-    ["after", kinds.has("after")],
-    ["done", kinds.has("done")],
-    ["error", kinds.has("error")],
+    ["after", icons.has("after")],
+    ["done", icons.has("done")],
+    ["error", icons.has("error")],
     ["unreachable", laidout.nodes.some((node) => node.data.isUnreachable)],
     ["unused", [...counts.values()].includes(0)],
     ["added", changed.has("added")],
