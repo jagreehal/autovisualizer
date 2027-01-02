@@ -20,7 +20,7 @@ Autovisualizer is an independent community project. It is not affiliated with or
 Load the script once, then write the machine inside the tag:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
 <style>auto-visualizer { display: flow-root; height: 480px }</style>
 
 <auto-visualizer>

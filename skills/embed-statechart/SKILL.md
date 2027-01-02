@@ -8,7 +8,7 @@ description: Embed an interactive XState statechart in a docs site, blog or any 
 `<auto-visualizer>` draws an XState v6 or `@xstate/effect` machine and lets readers send events to it. It needs one script tag. It loads from the `autovisualizer` npm package on any CDN; pin a version, as here, to keep your docs on the release you tested.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
 ```
 
 ## Give it a machine

@@ -1,5 +1,30 @@
 # autovisualizer
 
+## 0.13.0
+
+### Minor Changes
+
+- 0836fe5: Charts have a look of their own, work in more places, and say more about the machine.
+  
+  - **Look.** Flat outlined states, an orchid accent and ten presets, including `shadcn` for your own theme. A few `--autoviz-*` properties set the rest, and `checkContrast()` tests the result against WCAG.
+  - **Reading.** Large charts open at a size you can read. Click a state to walk there, list the paths to every state, open a key, or explore by keyboard. `source` links a state to its code, and `describe()` gives the chart in words.
+  - **Live machines.** `follow(actor)` keeps a chart on a running actor. `live` with `snapshot` follows one on a server.
+  - **Scripting.** `whenReady()`, `send()`, `reset()`, `getState()` and `getRun()`, with `chart-ready`, `chart-change` and `chart-error` events. `import "autovisualizer"` is typed and installs no dependencies.
+  - **Changes.** `base` draws two versions in one chart, in exported SVGs too, with moved and renamed states at both places.
+  - **Reviews.** The pull-request action reports changed conditions, timers and actions beside the shape, and links to each change as a chart to step through. Run it anywhere with `npx autovisualizer review`.
+  - **Agents.** `tools` offers a chart to the browser's agent through WebMCP, and `/mcp` serves an MCP app that draws machines in a conversation.
+  - **Playground.** `/play` draws the code, MachineJSON or Mermaid you paste, and exports an embed or an SVG. A share link carries the whole session.
+- 88a04e1: One bold outline marks where the machine is, the playground has a Look menu, and agents can use charts in more versions of Chrome.
+  
+  - **Active state:** the outline is the same on every shape and in SVG exports. States with a colour of their own keep it inside, and lines stop at the outline's edge. High contrast mode shows the active state and the events you can send more clearly.
+  - **Look menu:** try the nine looks on your own machine. The one you choose goes with the embed, SVG exports and share links.
+  - **Agents:** `tools` works through `window.toolManager` and `document.modelContext`. Transition descriptions tell an agent, and `describe()`, what each event is for.
+- 653654e: Embeds hold their place while they load, and you can read long conditions by touch.
+  
+  - **Copy embed** writes a height that suits the machine, so the page stays still as the chart arrives.
+  - **The key** gives long conditions in full, with the states each one leads between.
+  - **Numbers and actor ids** tell similar transitions apart on the chart, in SVG exports and between versions.
+
 ## 0.12.0
 
 ### Minor Changes
