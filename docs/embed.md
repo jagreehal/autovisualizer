@@ -3,7 +3,7 @@
 How-to guides for the `<auto-visualizer>` element. Load the script once per page, then use the tag as often as you like:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.12.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
 <style>auto-visualizer { display: flow-root; height: 480px }</style>
 ```
 
