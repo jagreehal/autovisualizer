@@ -7,7 +7,8 @@ const LOOKUPS = ["agents/", "reference/", "accessibility/", "security/"]
 
 test.describe("Docs site", () => {
   test("its map leads to the page for what a reader wants", async ({ page }) => {
-    await page.goto("/docs/")
+    await page.goto("/docs")
+    await expect(page).toHaveURL(/\/docs\/$/)
     await page.locator("#map").getByRole("button", { name: "put it on a page" }).click()
     await page.getByRole("link", { name: "Read: On a web page" }).click()
     await expect(page).toHaveURL(/\/docs\/embed\/$/)
