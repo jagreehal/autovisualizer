@@ -254,7 +254,7 @@ Tell a chart where its code lives, and choosing a state offers a link to the lin
 Each step's note is its script. Add `speak` and the browser reads each note aloud, and `autoplay` moves on when the sentence ends:
 
 ```html
-<auto-visualizer src="/machines/checkout.ts" speak voice="samantha" rate="0.9"
+<auto-visualizer src="/machines/checkout.ts" events="ADD_ITEM" speak voice="samantha" rate="0.9"
   walkthrough='[{"event":"CHECKOUT","note":"The cart is ready, so we ask for an address."},{"event":"SUBMIT","note":"Then we take payment."}]'
 ></auto-visualizer>
 ```

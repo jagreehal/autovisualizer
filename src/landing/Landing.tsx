@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { PRESETS, SIGNUP, SIGNUP_BEFORE, SIGNUP_STORY } from "./machines"
 
 const REPOSITORY = "https://github.com/jagreehal/autovisualizer"
-const DOCS = `${REPOSITORY}/blob/main/docs/README.md`
+const DOCS = "/docs/"
 const THEME_KEY = "autovisualizer:theme"
 /** Links that carry code or a session: they open in the playground, wherever they point. */
 const SHARED = ["#code=", "#s1="]

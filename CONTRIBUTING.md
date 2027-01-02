@@ -19,7 +19,8 @@ pnpm dev
 | Script | |
 | --- | --- |
 | `pnpm dev` | The app, on port 3000. |
-| `pnpm build` | Builds the embed into `public/embed`, then the app. |
+| `pnpm build` | Builds the embed into `public/embed` and the docs site into `public/docs`, then the app. |
+| `pnpm build:docs` | The docs site on its own, after `pnpm build:embed`. `pnpm dev` then serves it at `/docs/`. |
 | `pnpm test` | Unit tests, with vitest. |
 | `pnpm test:e2e` | End-to-end tests, with Playwright, against a production build. |
 | `pnpm lint` | oxlint, with the project's own rules. |
@@ -65,7 +66,7 @@ Goldens recorded on one platform are not compared on another, so CI checks the `
 
 `docs/reference.md` is generated. Do not edit it by hand: change the element's props or `src/elements/api.ts`, then run `pnpm build:embed && pnpm reference`. CI fails when the page is out of date.
 
-The other pages in `docs/` are written by hand.
+The other pages in `docs/` are written by hand. The [docs site](https://auto-visualizer.vercel.app/docs/) is made from the same files, and draws each whole `html` example under its code. `site/` holds its look, its sidebar and the map on its first page: add a new page to the sidebar in `site/astro.config.mjs`.
 
 ## Browsers
 
@@ -94,6 +95,7 @@ If Firefox stops with "Could not find profile folder" on macOS, give it a home o
 | `e2e` | Playwright tests and goldens. |
 | `skills` | Agent skills. |
 | `docs` | The documentation. |
+| `site` | The docs site: Astro Starlight, with the pages in `docs`. |
 
 ## Reporting a vulnerability
 

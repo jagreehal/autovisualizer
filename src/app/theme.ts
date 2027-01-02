@@ -13,14 +13,18 @@ const stored = (): Theme =>
     ? "light"
     : "dark"
 
-/** Theme lives on `<html class="dark">` and in localStorage. */
+/** Theme lives on `<html class="dark">`, and in localStorage once a reader picks one. */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(stored)
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
-    localStorage.setItem(KEY, theme)
   }, [theme])
-  return [theme, () => setTheme((current) => (current === "dark" ? "light" : "dark"))] as const
+  const toggle = () => {
+    const next = theme === "dark" ? "light" : "dark"
+    setTheme(next)
+    localStorage.setItem(KEY, next)
+  }
+  return [theme, toggle] as const
 }
 
 const LOOK_KEY = "autovisualizer:look"
