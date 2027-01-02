@@ -1,13 +1,13 @@
 # Autovisualizer documentation
 
-Autovisualizer draws XState v6 and `@xstate/effect` machines as statecharts you can step through. These pages are grouped by what you need from them.
+Autovisualizer draws state machines, workflows and other processes as diagrams you can step through. It reads XState v6 and `@xstate/effect` code, JSON in XState's format and Mermaid state diagrams. These pages are grouped by what you need from them.
 
 ## Tutorial
 
 Start here if you have not used it before.
 
 - [Quick start](../README.md#quick-start): one script tag and one `<auto-visualizer>` on a page.
-- [The playground](https://auto-visualizer.vercel.app/play): paste a machine and get its statechart, with nothing to install.
+- [The playground](https://auto-visualizer.vercel.app/play): paste a state machine or a Mermaid state diagram and step through it, with nothing to install.
 
 ## How-to guides
 

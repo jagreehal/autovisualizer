@@ -1,17 +1,17 @@
 # Autovisualizer
 
-**See and step through your XState machines: in the browser, in your docs, and in every pull request.**
+**Diagrams people can step through: state machines, workflows, any process with steps.**
 
 <p align="center"><img src=".github/demo.svg" alt="A checkout statechart stepping from idle through cart, address and payment to confirmed" width="100%"></p>
 
-<p align="center"><strong><a href="https://auto-visualizer.vercel.app/play">Try it in your browser →</a></strong> Paste a machine, get its statechart.</p>
+<p align="center"><strong><a href="https://auto-visualizer.vercel.app/play">Try it in your browser →</a></strong> Paste a state machine or a Mermaid state diagram, and step through it.</p>
 
-Your XState machine already describes a diagram. Autovisualizer draws it from the code, for XState v6 and `@xstate/effect`, and lets you click through it:
+A flow is easier to follow when you can walk it. Autovisualizer draws a flow as a diagram, and readers click from step to step. It reads XState v6 and `@xstate/effect` machines from your code. Any other flow, such as a payment workflow or an approval process, comes in as [JSON in XState's format](#as-json) or a [Mermaid state diagram](#as-mermaid):
 
-- **Docs that run.** One script tag puts a live statechart in a docs site, blog or Markdown page. Your readers send events and watch the machine move.
-- **Reviews that show the change.** A GitHub Action comments on each pull request that touches a machine, with a before → after statechart and a warning when a state or transition goes away.
+- **Docs that run.** One script tag puts a live diagram in a docs site, blog or Markdown page. Your readers send events and watch it move.
+- **Reviews that show the change.** A GitHub Action comments on each pull request that changes a machine, in XState code or JSON, with a before → after statechart and a warning when a state or transition goes away. When an agent or a teammate changes a flow, everyone can see what moved and check it.
 - **v6 guards drawn.** XState v6 moves guards into transition functions. Autovisualizer reads the targets out of each function and draws them as numbered branches.
-- **One source of truth.** The chart comes from the code you already have, so it stays in step with it.
+- **One source of truth.** Drawn from your code, or from what a tool reads out of it, the chart stays in step with it.
 
 Autovisualizer is an independent community project. It is not affiliated with or endorsed by Stately, who make XState and [Stately Studio](https://stately.ai).
 
@@ -60,15 +60,18 @@ XState's [MachineJSON](docs/embed.md#a-machine-as-data), from Stately or `machin
 
 ### As Mermaid
 
-A [`stateDiagram-v2`](docs/embed.md#mermaid-diagrams) becomes a machine you can step through:
+A [`stateDiagram-v2`](docs/embed.md#mermaid-diagrams) becomes a diagram you can step through, with no state machine in your code:
 
 ```html
 <auto-visualizer>
   <script type="text/mermaid">
     stateDiagram-v2
-      [*] --> off
-      off --> on : TOGGLE
-      on --> off : TOGGLE
+      [*] --> Requested
+      Requested --> Approved : manager approves
+      Requested --> Declined : manager declines
+      Approved --> Booked : travel desk books
+      Booked --> [*]
+      Declined --> [*]
   </script>
 </auto-visualizer>
 ```

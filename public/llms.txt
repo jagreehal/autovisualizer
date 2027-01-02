@@ -1,6 +1,6 @@
 # Autovisualizer
 
-> Autovisualizer draws XState v6 and @xstate/effect machines as statecharts a reader can step through. It is an `<auto-visualizer>` web component loaded with one script tag, a playground at https://auto-visualizer.vercel.app/play, a GitHub Action that reviews machine changes in pull requests, and an MCP app. It is an independent community project, not affiliated with or endorsed by Stately.
+> Autovisualizer draws state machines, workflows and other processes as diagrams a reader can step through. It reads XState v6 and @xstate/effect code, JSON (an XState definition, which any tool can write) and Mermaid state diagrams. It is an `<auto-visualizer>` web component loaded with one script tag, a playground at https://auto-visualizer.vercel.app/play, a GitHub Action that reviews machine changes in pull requests, and an MCP app. It is an independent community project, not affiliated with or endorsed by Stately.
 
 ## Docs
 

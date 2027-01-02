@@ -1,11 +1,11 @@
 ---
 name: embed-statechart
-description: Embed an interactive XState statechart in a docs site, blog or any HTML page with the <auto-visualizer> web component. Use when someone wants a machine diagram readers can click through, a guided walkthrough of a machine, or a ```statechart fence in Markdown to render as a chart.
+description: Embed a diagram readers can step through, of a state machine, a workflow or any process with steps, in a docs site, blog or any HTML page with the <auto-visualizer> web component. Use when someone wants a diagram readers can click through, a guided walkthrough of a flow, or a ```statechart fence in Markdown to render as a chart.
 ---
 
 # Embed a statechart
 
-`<auto-visualizer>` draws an XState v6 or `@xstate/effect` machine and lets readers send events to it. It needs one script tag. It loads from the `autovisualizer` npm package on any CDN; pin a version, as here, to keep your docs on the release you tested.
+`<auto-visualizer>` draws a flow and lets readers send events to it. It reads XState v6 and `@xstate/effect` code. For a flow with no state machine, write each step as a state and each outcome as an event, in JSON or a Mermaid `stateDiagram-v2`. It needs one script tag. It loads from the `autovisualizer` npm package on any CDN; pin a version, as here, to keep your docs on the release you tested.
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>

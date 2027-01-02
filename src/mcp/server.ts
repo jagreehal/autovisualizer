@@ -20,7 +20,7 @@ const server = new MCPServer({
   name: "autovisualizer",
   title: "Autovisualizer",
   version,
-  description: "Draws XState statecharts a reader can step through."
+  description: "Draws state machines, workflows and other processes as diagrams a reader can step through."
 })
 
 const read = (definition: (typeof ChartInput.Type)["definition"]) =>
@@ -33,7 +33,7 @@ server.tool(
     name: "show-statechart",
     title: "Show a statechart",
     description:
-      "Draw an XState machine as an interactive statechart: the reader clicks events to step it, or a state to go there. Give `base` to show what changed between two versions, or `walkthrough` for a guided tour. Returns the chart in words too: every state, where each event leads, and any state nothing leads to.",
+      "Draw a state machine, a workflow or any process with steps as an interactive statechart: the reader clicks events to step it, or a state it can reach to go there. Send `definition`, and `base` if you give one, as an XState MachineJSON object: each step is a state, and each outcome an event under `on` that leads to the next. Give `base` to show what changed between two versions, or `walkthrough` for a guided tour. Returns the chart in words too: every state, where each event leads, and any state nothing leads to.",
     inputSchema: contract(ChartInput),
     outputSchema: contract(ChartOutput),
     view: { name: "statechart", description: "An interactive statechart of the machine.", prefersBorder: true },
