@@ -1,7 +1,7 @@
 {
   "name": "autovisualizer",
   "version": "0.14.0",
-  "description": "Statecharts you can step through, drawn from XState v6 and @xstate/effect machines: one <auto-visualizer> tag for docs, an action for pull requests.",
+  "description": "Diagrams people can step through: state machines, workflows, any process with steps. Draws XState v6 code, XState JSON and Mermaid state diagrams with one <auto-visualizer> tag.",
   "keywords": [
     "xstate",
     "statechart",

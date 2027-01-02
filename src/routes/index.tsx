@@ -3,9 +3,9 @@ import { createFileRoute } from "@tanstack/react-router"
 import { Landing } from "@/landing/Landing"
 
 const ABOUT =
-  "Draws XState v6 machines from your code as statecharts people can step through: in docs, in pull requests, in a conversation, and over a running machine."
+  "State machines, workflows, any process with steps: draw it, and let people walk it. In docs, in pull requests, in a conversation, and while it runs."
 
-const TITLE = "Autovisualizer: step through your state machines"
+const TITLE = "Autovisualizer: diagrams people can step through"
 const SITE = "https://auto-visualizer.vercel.app"
 
 export const Route = createFileRoute("/")({

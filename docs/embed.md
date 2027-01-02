@@ -14,6 +14,7 @@ On this page:
 - [A machine as code](#a-machine-as-code)
 - [A machine as data](#a-machine-as-data)
 - [Mermaid diagrams](#mermaid-diagrams)
+- [Workflows and other processes](#workflows-and-other-processes)
 - [Markdown fences](#markdown-fences)
 - [Walkthroughs](#walkthroughs)
 - [Show a change](#show-a-change)
@@ -77,7 +78,30 @@ Write a Mermaid `stateDiagram-v2` in `<script type="text/mermaid">` and it becom
 </auto-visualizer>
 ```
 
-Arrow labels become events, and an arrow without a label gets the event `source--target`. `[*]` marks the initial and final states, `state X { }` nests states and `--` splits them into parallel regions. `state "Long name" as X` and `X : text` become the state's description. A state lives where it is first named, unless an enclosing block claims it with `state X`, `[*] --> X` or `X --> [*]`. Notes, `direction` and styling are skipped. `<<choice>>`, `<<fork>>` and `<<join>>` become plain states, because a diagram doesn't say what their guards are. The same conversion opens `.mmd` files in the playground, and `npx autovisualizer mermaid diagram.mmd -o machine.ts` runs it from the command line.
+Arrow labels become events, and an arrow without a label gets the event `source--target`. Give the arrows out of one state different labels: of two with the same label, the first is kept. `[*]` marks the initial and final states, `state X { }` nests states and `--` splits them into parallel regions. `state "Long name" as X` and `X : text` become the state's description. A state lives where it is first named, unless an enclosing block claims it with `state X`, `[*] --> X` or `X --> [*]`. Notes, `direction` and styling are skipped. `<<choice>>`, `<<fork>>` and `<<join>>` become plain states, because a diagram doesn't say what their guards are. The same conversion opens `.mmd` files in the playground, and `npx autovisualizer mermaid diagram.mmd -o machine.ts` runs it from the command line.
+
+## Workflows and other processes
+
+A flow needs no state machine in your code to be drawn. Make each step a state, and each way out of it an event that leads to the next. Here is a payment workflow written as plain functions:
+
+```html
+<auto-visualizer direction="right">
+  <script type="application/json">
+    {
+      "id": "payment",
+      "initial": "validate",
+      "states": {
+        "validate": { "on": { "ok": { "target": "charge" }, "invalid": { "target": "failed" } } },
+        "charge": { "on": { "ok": { "target": "paid" }, "declined": { "target": "failed" } } },
+        "paid": { "type": "final" },
+        "failed": { "type": "final", "tags": ["error"] }
+      }
+    }
+  </script>
+</auto-visualizer>
+```
+
+Write it by hand, or have a tool that reads your code write it. Walkthroughs, before and after, and the pull-request review of a `.json` file work as they do for any machine. So do [links to the source](#link-states-to-their-source), once each state says where it is written. To show a run as it happens, set `state` to the step it is on, and [say which run it is](#say-which-run-it-is).
 
 ## Markdown fences
 

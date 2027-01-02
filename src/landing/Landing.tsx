@@ -159,18 +159,19 @@ export function Landing() {
       <main className="mx-auto max-w-6xl px-5">
         <section className="py-12 md:py-16">
           <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-5xl">
-            Your state machine is already a diagram. Let people step through it.
+            Every flow is a diagram. Let people step through it.
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
-            Autovisualizer draws XState v6 machines from the code you have, and puts the chart where the work happens:
-            in your docs, in every pull request, in a conversation, and over a machine that is running.
+            Autovisualizer draws state machines from your XState code, and any other workflow or process from JSON or a
+            Mermaid state diagram. It puts the chart where the work happens: in your docs, in every pull request, in a
+            conversation, and while it runs.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <a
               href="/play"
               className="flex h-10 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Paste a machine
+              Draw your own
             </a>
             <a
               href={DOCS}
@@ -204,7 +205,7 @@ export function Landing() {
 
         <Place
           title="In every pull request"
-          lead="A GitHub Action comments on each pull request that touches a machine with what changed: added states and transitions, removed ones, and a warning when a state can no longer be reached. This chart is that review, for the signup flow above."
+          lead="A GitHub Action comments on each pull request that touches a machine with what changed: added states and transitions, removed ones, and a warning when a state can no longer be reached. When an agent or a teammate changes a flow, everyone can see what moved and check it. This chart is that review, for the signup flow above."
         >
           <Chart id="review" scheme={scheme} height={420} definition={SIGNUP} base={SIGNUP_BEFORE} />
           <Snippet code={ACTION} label="the workflow step" />
