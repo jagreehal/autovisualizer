@@ -79,7 +79,7 @@ test.describe("Simulating a machine", () => {
     await expect(visualizer.canvas.state("address")).toHaveAttribute("aria-current", "true")
     expect((await visualizer.canvas.run()).run).toHaveLength(3)
     // One state takes Tab, so the chart is one stop on the page.
-    await expect(visualizer.canvas.root.locator('[data-state][tabindex="0"]')).toHaveCount(1)
+    await expect(visualizer.canvas.root.locator('[data-state-id][tabindex="0"]')).toHaveCount(1)
   })
 
   test("a guard's condition is written on the transition it chooses", async ({ visualizer }) => {

@@ -53,13 +53,14 @@ The code may import `xstate`, `@xstate/effect` and `effect`. When it creates sev
 - `await chart.whenReady()` resolves with where the machine is, or rejects with the error the chart shows. `send(event)`, `reset()` and `toAnimatedSvg()` wait for the chart by themselves. `getState()`, `getRun()` and `describe()` need it drawn first.
 - The element fires `chart-ready`, `chart-change` and `chart-error`, and keeps `data-chart` at `loading`, `ready` or `error`.
 - `chart.follow(actor)` keeps the chart on a running XState actor, both ways. For a machine on a server, add `live`, set `chart.snapshot` each time it moves, and pass on the `send` events.
+- `chart.details = { customer: "ada@example.com", trace: { text: "4bf92f35", href: "https://…" } }` lists what the page knows about the run in a table under the chart. `chart.stateDetails = { payment: { took: "340ms" } }` lists the same for one state, in a box beside it. Add `copy: true` to a `{ text, href }` value for a copy button. Set them again as things change. Show only what the page's readers may see.
 - `tools` offers the chart to the browser's agent through WebMCP: one tool reads it, the other sends it an event.
 - `import "autovisualizer"` from npm registers the element and types it. See `docs/embed.md`.
 
 ## Fit it to the page
 
 - The chart has no title bar or breadcrumb. Name the machine in the page's prose or heading.
-- Readers scroll past a chart with the wheel or one finger. Mouse drag, or two fingers on a touch screen, pans and zooms it.
+- Readers scroll past a chart with the wheel or a finger swiped up or down. A mouse drag or a sideways swipe pans it, and a pinch zooms it.
 - The last button in the chart's control bar shows it full screen. In an iframe, add `allow="fullscreen"` to the iframe to show the button.
 - `embed.js` carries its stylesheet and fonts. A page with a strict Content Security Policy needs `script-src` for the embed's origin and `style-src 'unsafe-inline'`. Add `font-src data:` for the chart's own fonts; without it the chart uses the fallback font. See `docs/security.md`.
 - `direction` is `auto`, `right` or `down`. `auto` lays the chart out both ways and keeps the one that shows it larger.
@@ -68,7 +69,7 @@ The code may import `xstate`, `@xstate/effect` and `effect`. When it creates sev
 - `colors` gives states a CSS colour by key or id: `colors='{"payment":"purple"}'`. `caption` adds a line under the chart. A state's `description` shows under its name.
 - `source="https://github.com/me/app/blob/main/{path}#L{line}"` links a chosen state to its code, read from the state's `meta.location` (`{"filePath":"src/checkout.ts","line":12}`, relative to the repository).
 - Theme from page CSS with `--autoviz-*` properties. `preset="ink"` (or `paper`, `blueprint`, `contrast`, `mono`, `dusk`, `ocean`, `rose`) is a whole look by name; properties still win over it. Five set the look: `--autoviz-canvas`, `--autoviz-node`, `--autoviz-node-border`, `--autoviz-edge` and `--autoviz-active`; the grid, containers and event labels follow from them, and text turns dark or light to stay readable. Give both schemes in one value with `light-dark()`: `auto-visualizer { --autoviz-active: light-dark(#0f766e, #5eead4) }`. `--autoviz-radius` and `--autoviz-event-radius` set the corners of states and events, in px. `--autoviz-font` and `--autoviz-font-mono` set the fonts. The toolbars take shadcn/ui token names with the prefix (`--autoviz-background`, `--autoviz-foreground`, `--autoviz-border`). On a shadcn/ui site use `preset="shadcn"`: it takes the page's own theme and follows its `.dark` class. Exported SVGs carry the theme.
-- Set a height so the page stays still while the chart loads: `auto-visualizer { display: flow-root; height: 480px }`. Without one, the element sizes itself once it has drawn, from 240px to 720px plus the walkthrough bar, and moves what is below it.
+- Set a height so the page stays still while the chart loads: `auto-visualizer { display: flow-root; height: 480px }`. Without one, the element sizes itself once it has drawn, from 240px to 720px plus the details, caption and walkthrough bar under it, and moves what is below it.
 - `theme` is `auto` (the reader's system setting), `light` or `dark`.
 - Final states draw green. Tag a final state `error` or `failure` to draw it red.
 - Tag a state `shape:<name>` to draw a flowchart shape: `rect`, `rounded`, `stadium`, `subroutine`, `cylinder`, `circle`, `diamond`, `hexagon`, `parallelogram` or `trapezoid`. Add `color:<hex or name>` to colour one state, or set `--autoviz-shape-diamond` (any shape name) in page CSS to colour every state of that shape.

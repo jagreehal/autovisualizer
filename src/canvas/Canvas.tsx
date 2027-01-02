@@ -18,6 +18,8 @@ import { Control, FullscreenToggle, ZoomControls, chrome, divider, iconButton } 
 import { ArrowMarkers, TransitionEdgeView } from "./TransitionEdge"
 
 import type { Change } from "./diff"
+import { BOX } from "./Details"
+import type { DetailValues } from "./Details"
 import type { SourceLink } from "./source"
 
 import type { ChartSize, Fonts, Size } from "./geometry"
@@ -53,6 +55,8 @@ export interface CanvasProps {
   readonly changes?: ReadonlyMap<string, Change>
   /** A CSS colour for each state the page coloured, by state id. */
   readonly colors?: ReadonlyMap<string, string>
+  /** What the page tells readers about a state, by state id: listed in a box beside it. */
+  readonly details?: ReadonlyMap<string, DetailValues>
   /** The fonts the chart is drawn in, when a theme changes them: labels are measured with these. */
   readonly fonts?: Fonts
   /** How large the chart opens. */
@@ -87,6 +91,7 @@ const NO_COUNTS: ReadonlyMap<string, number> = new Map()
 const NOT_TAKEN: ReadonlySet<string> = new Set()
 const NO_CHANGES: ReadonlyMap<string, Change> = new Map()
 const NO_COLORS: ReadonlyMap<string, string> = new Map()
+const NO_DETAILS: ReadonlyMap<string, DetailValues> = new Map()
 const NO_SOURCES: ReadonlyMap<string, SourceLink> = new Map()
 
 export function Canvas({
@@ -103,6 +108,7 @@ export function Canvas({
   taken = NOT_TAKEN,
   changes = NO_CHANGES,
   colors = NO_COLORS,
+  details = NO_DETAILS,
   onLayout,
   onShown,
   fitArea,
@@ -120,6 +126,24 @@ export function Canvas({
   )
   const [tool, setTool] = useState<Tool>("simulate")
   const [hovered, setHovered] = useState<string | undefined>()
+  // The state whose details are open. A pointer passing over opens none, and has time to cross into the box.
+  const [read, setRead] = useState<string | undefined>()
+  // The state a reader chose: its details stay open until they are dismissed.
+  const [pinned, setPinned] = useState<string | undefined>()
+  const readTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const readSoon = (id: string | undefined, wait: number) => {
+    clearTimeout(readTimer.current)
+    readTimer.current = setTimeout(() => setRead(id), wait)
+  }
+  useEffect(() => () => clearTimeout(readTimer.current), [])
+  // A box the page took away doesn't come back by itself.
+  if (pinned !== undefined && !details.has(pinned)) setPinned(undefined)
+  const reading = read !== undefined && details.has(read) ? read : pinned
+  const closeDetails = () => {
+    readSoon(undefined, 0)
+    setRead(undefined)
+    setPinned(undefined)
+  }
   // The state the simulation is walking to, an event at a time, and how many it has sent on the way.
   const [destination, setDestination] = useState<string | undefined>()
   const walked = useRef(0)
@@ -208,6 +232,7 @@ export function Canvas({
     if (canGo) setDestination(id)
     // A state with a link to its source is chosen as the machine goes there, so the link shows.
     if (!canGo || sources.has(id)) onSelect(id)
+    setPinned(details.has(id) ? id : undefined)
   }
 
   if (layoutError !== undefined)
@@ -232,6 +257,7 @@ export function Canvas({
       simulating={simulation.active.size > 0}
       counts={counts}
       changes={changes}
+      details={details}
       className={iconButton}
     />
   )
@@ -245,11 +271,20 @@ export function Canvas({
         taken,
         changes,
         colors,
+        details,
+        reading: {
+          id: reading,
+          side: direction === "DOWN" ? "right" : "bottom",
+          hold: (id) => readSoon(id, 0),
+          close: closeDetails
+        },
         route,
         canGoTo: preview === undefined ? undefined : hovered,
         focus: tool === "select" ? hovered : undefined,
         // Tab lands where the reader last was, or else where the machine is, or where it starts.
-        cursor: focused ?? firstLeaf(laidout, simulation.active)
+        cursor: laidout.nodes.some((node) => node.data.state.id === focused)
+          ? focused
+          : firstLeaf(laidout, simulation.active)
       }}
     >
       <ArrowMarkers />
@@ -265,8 +300,10 @@ export function Canvas({
         nodesDraggable={false}
         elementsSelectable={false}
         panOnDrag
-        // In a docs page the wheel and a one-finger swipe scroll the page (styles.css hands vertical
-        // swipes to the browser); two fingers pan and pinch the chart.
+        // A mouse that slips a little while it clicks an event still clicks it.
+        paneClickDistance={4}
+        // In a docs page the wheel and a vertical swipe scroll the page (styles.css hands vertical swipes to the
+        // browser). EmbedView pans by one finger sideways; two fingers pan and pinch the chart.
         preventScrolling={false}
         zoomOnScroll={false}
         zoomOnPinch
@@ -278,9 +315,15 @@ export function Canvas({
           const id = stateUnder(event.target)
           setFocused(id)
           // The way there shows for a state reached by keyboard, as it does under the pointer.
-          if (id !== undefined && event.target.matches(":focus-visible")) setHovered(id)
+          if (id !== undefined && event.target.matches(":focus-visible")) {
+            setHovered(id)
+            readSoon(id, 0)
+          }
         }}
-        onBlur={() => setHovered(undefined)}
+        onBlur={() => {
+          setHovered(undefined)
+          readSoon(undefined, 0)
+        }}
         onKeyDown={(event) => {
           const id = stateUnder(event.target)
           if (id === undefined || !(event.target instanceof HTMLElement)) return
@@ -289,14 +332,32 @@ export function Canvas({
             choose(id)
             return
           }
+          if (event.key === "Tab" && !event.shiftKey && id === reading) {
+            // An open box comes next, wherever it sits in the page.
+            const root = event.target.getRootNode()
+            const box = root instanceof ShadowRoot || root instanceof Document ? root.querySelector(BOX) : null
+            if (!(box instanceof HTMLElement)) return
+            event.preventDefault()
+            box.focus()
+            return
+          }
           const next = neighbour(event.target, event.key)
           if (next === undefined) return
           event.preventDefault()
           next.focus()
         }}
-        onNodeMouseEnter={(_, node) => setHovered(node.data.state.id)}
-        onNodeMouseLeave={() => setHovered(undefined)}
-        onPaneClick={() => onSelect(undefined)}
+        onNodeMouseEnter={(_, node) => {
+          setHovered(node.data.state.id)
+          readSoon(node.data.state.id, 200)
+        }}
+        onNodeMouseLeave={() => {
+          setHovered(undefined)
+          readSoon(undefined, 200)
+        }}
+        onPaneClick={() => {
+          onSelect(undefined)
+          closeDetails()
+        }}
         className="@container"
         onTouchStartCapture={(event) => event.touches.length < 2 && event.stopPropagation()}
         data-compact

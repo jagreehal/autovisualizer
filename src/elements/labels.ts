@@ -3,6 +3,7 @@ export const LABELS = {
   loading: "Loading statechart…",
   chart: "Statechart of {machine}",
   live: "Live",
+  details: "Details",
   walkthrough: "Walkthrough",
   previous: "Previous step",
   next: "Next step",

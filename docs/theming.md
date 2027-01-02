@@ -104,21 +104,23 @@ This has been tested with Chromium's media emulation. It has not yet been tested
 
 ## Parts
 
-The chart renders in a shadow root, so page CSS does not reach its insides. Five parts are open to `::part()`:
+The chart renders in a shadow root, so page CSS does not reach its insides. Seven parts are open to `::part()`, with a space after the tag's name: the shadow root belongs to an element inside it.
 
 | Part | |
 | --- | --- |
 | `::part(controls)` | The buttons over the chart: undo, reset, paths, the key, zoom and layout. |
 | `::part(walkthrough)` | The bar under the chart that steps a walkthrough. |
+| `::part(details)` | The names and values under the chart, from `details`. |
+| `::part(state-details)` | The box beside a state, from `stateDetails`. |
 | `::part(caption)` | The caption under the chart. |
 | `::part(loading)` | The line shown while the machine loads. |
 | `::part(error)` | The message shown in place of a chart that couldn't be drawn. |
 
 ```css
-auto-visualizer::part(caption) {
+auto-visualizer ::part(caption) {
   font-style: italic;
 }
-auto-visualizer::part(controls) {
+auto-visualizer ::part(controls) {
   display: none;
 }
 ```

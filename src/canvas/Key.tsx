@@ -9,6 +9,7 @@ import {
   CircleDotIcon,
   CircleXIcon,
   ClockIcon,
+  EllipsisIcon,
   InfoIcon,
   WorkflowIcon
 } from "lucide-react"
@@ -99,6 +100,14 @@ const MARKS = {
     means: "Unreachable: nothing transitions here"
   },
   unused: { mark: <span className={`${line} border-dotted`} />, means: "A transition nothing took" },
+  details: {
+    mark: (
+      <span className="flex h-4 w-5 items-center justify-center rounded-full bg-sc-node-fg text-sc-node">
+        <EllipsisIcon className="size-3.5" strokeWidth={3} />
+      </span>
+    ),
+    means: "More about a state: point at it or choose it"
+  },
   added: { mark: <span className={`${box} border-sc-added bg-sc-added/18`} />, means: "Added in this change" },
   removed: {
     mark: <span className={`${box} border-dashed border-sc-removed bg-sc-removed/18 opacity-85`} />,

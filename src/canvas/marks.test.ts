@@ -19,7 +19,7 @@ const graph = toMachineGraph(
   }),
   undefined
 )
-const chart = { graph, laidout: { nodes: [], edges: [] }, counts: new Map(), changes: new Map() }
+const chart = { graph, laidout: { nodes: [], edges: [] }, counts: new Map(), changes: new Map(), details: new Map() }
 
 describe("marksOn", () => {
   it("lists only the marks the chart draws", () => {

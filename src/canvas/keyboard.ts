@@ -1,7 +1,8 @@
 import type { Laidout } from "./layout"
 
 /** Moving between states with the keyboard. */
-export const stateUnder = (target: EventTarget) => (target instanceof HTMLElement ? target.dataset["state"] : undefined)
+export const stateUnder = (target: EventTarget) =>
+  target instanceof HTMLElement ? target.dataset["stateId"] : undefined
 
 /** The state Tab lands on before the reader has moved: an active one, or the first drawn. */
 export function firstLeaf(laidout: Laidout, active: ReadonlySet<string>): string | undefined {
@@ -27,7 +28,7 @@ export function neighbour(from: HTMLElement, key: string): HTMLElement | undefin
   const here = centre(from)
   const chart = from.closest(".react-flow")
   let best: { readonly element: HTMLElement; readonly cost: number } | undefined
-  for (const element of chart?.querySelectorAll<HTMLElement>("[data-state]") ?? []) {
+  for (const element of chart?.querySelectorAll<HTMLElement>("[data-state-id]") ?? []) {
     if (element === from) continue
     const there = centre(element)
     const along = (there.x - here.x) * arrow[0] + (there.y - here.y) * arrow[1]

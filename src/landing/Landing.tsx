@@ -151,19 +151,20 @@ export function Landing() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="mx-auto flex h-14 max-w-6xl items-center gap-5 px-5 text-sm">
+      <header className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-x-5 px-5 text-sm">
         <a href="/" className="flex items-center gap-2 font-semibold">
-          <img src="/favicon.svg" alt="" className="size-5" />
+          <img src="/favicon.svg" alt="" className="size-5 max-[22rem]:hidden" />
           Autovisualizer
         </a>
-        <nav aria-label="Site" className="ml-auto flex items-center gap-5 text-muted-foreground">
+        <nav aria-label="Site" className="ml-auto flex flex-wrap items-center gap-x-3 text-muted-foreground sm:gap-5">
           <a href="/play" className="hover:text-foreground">
             Playground
           </a>
           <a href={DOCS} className="hover:text-foreground">
             Docs
           </a>
-          <a href={REPOSITORY} className="hover:text-foreground">
+          {/* The footer has it too, where a phone has no room for it here. */}
+          <a href={REPOSITORY} className="hover:text-foreground max-sm:hidden">
             GitHub
           </a>
           <button
