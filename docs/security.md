@@ -17,7 +17,7 @@ Only put code in a chart that you would put in the page yourself.
 Load an exact version, as the snippets in these docs do:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>
 ```
 
 A range such as `@0` or `@latest` changes what your page runs when a release is published.

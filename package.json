@@ -1,6 +1,6 @@
 {
   "name": "autovisualizer",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Statecharts you can step through, drawn from XState v6 and @xstate/effect machines: one <auto-visualizer> tag for docs, an action for pull requests.",
   "keywords": [
     "xstate",
