@@ -70,6 +70,7 @@ test.describe("<auto-visualizer> on a running machine", () => {
         details: {
           trace: { text: "4bf92f35", href: "https://traces.example.com/4bf92f35" },
           site: "https://example.com/orders/42",
+          span: { text: "00f067aa", href: undefined, label: undefined },
           script: { text: "open", href: "javascript:alert(1)" },
           cart: { items: 2, toString: "shown" },
           region: undefined,
@@ -80,6 +81,7 @@ test.describe("<auto-visualizer> on a running machine", () => {
     await expect(details.locator("dt")).toHaveText([
       "trace",
       "site",
+      "span",
       "script",
       "text",
       "href",
@@ -88,6 +90,7 @@ test.describe("<auto-visualizer> on a running machine", () => {
       "toString",
       "refund"
     ])
+    await expect(details.locator("dd").nth(2)).toHaveText("00f067aa")
     // Every value starts on the same line down the table.
     const lefts = await details
       .locator("> dl > dd")
