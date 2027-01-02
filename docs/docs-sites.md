@@ -11,7 +11,7 @@ Manual recipes for putting `<auto-visualizer>` in a docs site. There is no plugi
 Every recipe loads the same module script, pinned to a version:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>
 ```
 
 Add this to the site's CSS, so pages stay still while charts load:
@@ -71,7 +71,7 @@ Each recipe below calls it with that site's element and test. Load it after the 
 ```js
 export default {
   scripts: [
-    { src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js", type: "module" }
+    { src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js", type: "module" }
   ]
 }
 ```
@@ -97,7 +97,7 @@ followSiteTheme(document.documentElement, (root) => root.dataset.theme === "dark
 ```js
 export default {
   head: [
-    ["script", { type: "module", src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js" }]
+    ["script", { type: "module", src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js" }]
   ],
   vue: {
     template: { compilerOptions: { isCustomElement: (tag) => tag === "auto-visualizer" } }
@@ -131,7 +131,7 @@ starlight({
   head: [
     {
       tag: "script",
-      attrs: { type: "module", src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js" }
+      attrs: { type: "module", src: "https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js" }
     },
     { tag: "meta", attrs: { name: "auto-visualizer-fences", content: "on" } }
   ]
@@ -161,7 +161,7 @@ followSiteTheme(document.documentElement, (root) => root.dataset.theme === "dark
 
 ```yaml
 extra_javascript:
-  - path: https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js
+  - path: https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js
     type: module
   - javascripts/statechart-theme.js
 ```

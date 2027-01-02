@@ -33,7 +33,7 @@ jobs:
         with: { ref: '${{ github.head_ref }}' }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: jagreehal/autovisualizer@v0.13.0
+      - uses: jagreehal/autovisualizer@v0.14.0
         with:
           render: README.md docs/guide.md
 ```

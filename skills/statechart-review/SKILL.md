@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: jagreehal/autovisualizer@v0.13.0
+      - uses: jagreehal/autovisualizer@v0.14.0
         with:
           path: src/machines
 ```

@@ -22,7 +22,7 @@ Load the script once, then put the machine inside the tag as [code](#as-code), [
 ### As code
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.13.0/public/embed/embed.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>
 <style>auto-visualizer { display: flow-root; height: 480px }</style>
 
 <auto-visualizer>

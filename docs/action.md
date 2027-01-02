@@ -19,7 +19,7 @@ steps:
   - uses: actions/checkout@v7
   - uses: actions/setup-node@v7
     with: { node-version: 24 }
-  - uses: jagreehal/autovisualizer@v0.13.0
+  - uses: jagreehal/autovisualizer@v0.14.0
     with:
       path: src/machines            # optional pathspecs
       fail-on-regression: true      # optional: fail when a machine lost a state or transition
@@ -74,7 +74,7 @@ The review runs the machine files, the same as your tests do. Imports other than
 The outputs are set by a review. A `render` run sets none.
 
 ```yaml
-- uses: jagreehal/autovisualizer@v0.13.0
+- uses: jagreehal/autovisualizer@v0.14.0
   id: statecharts
 - if: steps.statecharts.outputs.changed != '0'
   run: echo "Merge risk is ${{ steps.statecharts.outputs.risk }}"
