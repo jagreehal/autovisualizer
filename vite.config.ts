@@ -15,7 +15,13 @@ export default defineConfig({
     // Deployment target. Nitro picks the preset from the environment: Vercel on
     // `vercel build`, plain Node elsewhere. Serves the /api routes, and the
     // <auto-visualizer> embed (public/embed) to other sites' pages.
-    nitro({ routeRules: { "/embed/**": { headers: { "access-control-allow-origin": "*" } } } }),
+    nitro({
+      routeRules: {
+        "/embed/**": { headers: { "access-control-allow-origin": "*" } },
+        // Vercel serves the docs' first page at /docs/ alone.
+        "/docs": { redirect: "/docs/" }
+      }
+    }),
     viteReact()
   ],
   worker: { format: "es" }
