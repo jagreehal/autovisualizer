@@ -75,6 +75,10 @@ export const flow = createMachine({
     const outline = (key: string) => visualizer.canvas.state(key).locator("svg > path").first()
 
     await expect(outline("a")).toHaveCSS("stroke", "rgb(0, 128, 0)")
+    // Active, it gets the ring a state's own colour does: a stroke 9px wide, half of it outside the shape.
+    const ring = visualizer.canvas.state("a").locator("svg > g > path").first()
+    await expect(ring).toHaveCSS("stroke-width", "9px")
+    await expect(ring).not.toHaveCSS("stroke", "rgba(0, 0, 0, 0)")
     // Unset, the variable falls through to the default node colours.
     await expect(outline("b")).toHaveCSS("fill", "rgb(255, 255, 255)")
     // Red, a shade darker to stand 3:1 from a light chart.
@@ -86,13 +90,15 @@ export const flow = createMachine({
       page,
       visualizer
     }) => {
+      // One way round, the active state has a colour of its own, so its ring stands further out.
+      const coloured = direction === "Left to right"
       const figures = ["diamond", "hexagon", "circle", "parallelogram", "trapezoid", "cylinder", "stadium"]
       await visualizer.gotoWithCode(`import { createMachine } from "xstate"
 export const flow = createMachine({
   id: "flow",
   initial: "start",
   states: {
-    start: { tags: ["shape:diamond"], on: { ${figures.map((figure) => `to_${figure}: { target: "${figure}" }`).join(", ")} } },
+    start: { tags: ["shape:diamond"${coloured ? ', "color:red"' : ""}], on: { ${figures.map((figure) => `to_${figure}: { target: "${figure}" }`).join(", ")} } },
     ${figures
       .map(
         (figure) =>
@@ -114,34 +120,37 @@ export const flow = createMachine({
         .toBeGreaterThan(50)
       await expect(page.locator(".react-flow__edge-path")).toHaveCount(figures.length * 4)
 
-      const ends = await page.locator(".react-flow").evaluate((chart) => {
-        const inScreen = (path: SVGPathElement, length: number) =>
-          path.getPointAtLength(length).matrixTransform(path.getScreenCTM() ?? undefined)
-        // The state itself is the last path of its drawing; its marks come before it.
-        const outlines = [...chart.querySelectorAll<HTMLElement>("[data-figure]")].map((state) => {
-          const path = state.querySelector<SVGPathElement>(":scope > svg[aria-hidden] > path")
-          if (path === null) throw new Error("a shaped state has no outline")
-          const total = path.getTotalLength()
-          return {
-            active: state.getAttribute("aria-current") === "true",
-            points: Array.from({ length: 2000 }, (_, i) => inScreen(path, (total * i) / 2000))
-          }
-        })
-        return [...chart.querySelectorAll<SVGPathElement>(".react-flow__edge-path")].flatMap((line) =>
-          [0, line.getTotalLength()].map((length) => {
-            const end = inScreen(line, length)
-            const zoom = line.getScreenCTM()?.a ?? 1
-            const nearest = outlines
-              .map(({ active, points }) => ({
-                active,
-                distance: Math.min(...points.map((p) => Math.hypot(p.x - end.x, p.y - end.y))) / zoom
-              }))
-              .reduce((a, b) => (a.distance < b.distance ? a : b))
-            // The outline is stroked 1px inside its box; the ring reaches 6px outside it.
-            return Math.abs(nearest.distance - (nearest.active ? 7 : 1))
+      const ends = await page.locator(".react-flow").evaluate(
+        (chart, ring) => {
+          const inScreen = (path: SVGPathElement, length: number) =>
+            path.getPointAtLength(length).matrixTransform(path.getScreenCTM() ?? undefined)
+          // The state itself is the last path of its drawing; its marks come before it.
+          const outlines = [...chart.querySelectorAll<HTMLElement>("[data-figure]")].map((state) => {
+            const path = state.querySelector<SVGPathElement>(":scope > svg[aria-hidden] > path")
+            if (path === null) throw new Error("a shaped state has no outline")
+            const total = path.getTotalLength()
+            return {
+              active: state.getAttribute("aria-current") === "true",
+              points: Array.from({ length: 2000 }, (_, i) => inScreen(path, (total * i) / 2000))
+            }
           })
-        )
-      })
+          return [...chart.querySelectorAll<SVGPathElement>(".react-flow__edge-path")].flatMap((line) =>
+            [0, line.getTotalLength()].map((length) => {
+              const end = inScreen(line, length)
+              const zoom = line.getScreenCTM()?.a ?? 1
+              const nearest = outlines
+                .map(({ active, points }) => ({
+                  active,
+                  distance: Math.min(...points.map((p) => Math.hypot(p.x - end.x, p.y - end.y))) / zoom
+                }))
+                .reduce((a, b) => (a.distance < b.distance ? a : b))
+              // The outline is stroked 1px inside its box; a line stops at the ring of an active one.
+              return Math.abs(nearest.distance - (nearest.active ? 1 + ring : 1))
+            })
+          )
+        },
+        coloured ? 4.5 : 3
+      )
       expect(ends).toHaveLength(figures.length * 8)
       expect(Math.max(...ends)).toBeLessThan(1.2)
     })

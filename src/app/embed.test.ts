@@ -21,4 +21,8 @@ describe("embedSnippet", () => {
   it("is the chart alone when no event has been sent", () => {
     expect(embedSnippet("{}", [], 300)).toContain('<auto-visualizer style="display: flow-root; height: 300px">\n')
   })
+
+  it("names the look that was chosen", () => {
+    expect(embedSnippet("{}", [], 300, undefined, "ink")).toContain('height: 300px" preset="ink">')
+  })
 })

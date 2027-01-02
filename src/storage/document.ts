@@ -5,6 +5,8 @@
 import { Schema } from "effect"
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string"
 
+import { Preset } from "../mcp/chart"
+
 const AUTOSAVE_KEY = "autovisualizer:code"
 /** Code alone: what links were before they carried a session, and what the review action still writes. */
 const CODE_PREFIX = "#code="
@@ -23,7 +25,9 @@ export const Session = Schema.Struct({
   /** The input the machine was started with. */
   input: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
   /** The events sent since, in order, each as JSON text. */
-  events: Schema.optionalKey(Schema.Array(Schema.String))
+  events: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The look its author chose. */
+  preset: Schema.optionalKey(Preset)
 })
 export type Session = typeof Session.Type
 

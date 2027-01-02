@@ -25,6 +25,10 @@ Press **Paste**, paste a machine over the one there and press **Draw** (⌘+Ente
 
 All of this works the same in a chart on your own page. See [Embed a statechart](embed.md), and [Accessibility](accessibility.md#keyboard) for the keyboard.
 
+## Choose a look
+
+The palette button lists the nine looks, and the menu stays open while you try them. The one you choose goes with **Copy embed**, both SVG exports and share links, and this browser remembers it. The button beside it switches between light and dark.
+
 ## Export
 
 **Export** has what goes on a page:
@@ -35,7 +39,7 @@ All of this works the same in a chart on your own page. See [Embed a statechart]
 
 ## Share a session
 
-**Copy share link**, in the **More** menu, copies a link that carries the whole session: the code, the machine on show, its input and the events sent. The link's hash starts with `#s1=`. Older `#code=` links still open. Sharing does not change the address bar.
+**Copy share link**, in the **More** menu, copies a link that carries the whole session: the code, the machine on show, its input, the events sent and the look. The link's hash starts with `#s1=`. Older `#code=` links still open. Sharing does not change the address bar.
 
 Opening a link:
 

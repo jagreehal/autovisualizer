@@ -1,7 +1,18 @@
 /** What the `show-statechart` tool takes and returns: shared by the server and the view that draws the result. */
 import { Schema } from "effect"
 
-const Preset = Schema.Literals(["pine", "ink", "paper", "blueprint", "contrast", "mono", "dusk", "ocean", "rose"])
+/** The chart's looks, by name. */
+export const Preset = Schema.Literals([
+  "pine",
+  "ink",
+  "paper",
+  "blueprint",
+  "contrast",
+  "mono",
+  "dusk",
+  "ocean",
+  "rose"
+])
 
 export const ChartInput = Schema.Struct({
   definition: Schema.Record(Schema.String, Schema.Json).annotate({

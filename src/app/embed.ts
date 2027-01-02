@@ -22,7 +22,8 @@ export function embedSnippet(
   definitionJson: string,
   sent: ReadonlyArray<string>,
   height: number,
-  input?: JsonObject
+  input?: JsonObject,
+  preset?: string
 ): string {
   const steps = JSON.stringify(sent.map((eventJson) => ({ event: eventOf(eventJson) })))
   // Inside a script element only "<" can end it early; inside the attribute, only its own quote and "&".
@@ -30,9 +31,10 @@ export function embedSnippet(
   const quoted = (json: string) => `'${json.replaceAll("&", "&amp;").replaceAll("'", "&#39;")}'`
   const walkthrough = sent.length === 0 ? "" : ` walkthrough=${quoted(steps)}`
   const started = input === undefined ? "" : ` input=${quoted(JSON.stringify(input))}`
+  const look = preset === undefined ? "" : ` preset="${preset}"`
   return [
     LOADER,
-    `<auto-visualizer style="display: flow-root; height: ${height + (sent.length === 0 ? 0 : BAR)}px"${walkthrough}${started}>`,
+    `<auto-visualizer style="display: flow-root; height: ${height + (sent.length === 0 ? 0 : BAR)}px"${look}${walkthrough}${started}>`,
     // Inside its chart, not by id: a page may hold several versions of one machine.
     `<script type="application/json">`,
     definition,

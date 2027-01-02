@@ -9,7 +9,7 @@ const machine = createMachine({
   id: "order",
   initial: "cart",
   states: {
-    cart: { on: { CHECKOUT: { target: "payment" } } },
+    cart: { on: { CHECKOUT: { target: "payment", description: "Pay for it" } } },
     payment: {
       initial: "card",
       description: "Taking the money",
@@ -27,7 +27,7 @@ describe("describeChart", () => {
   it("summarises the machine, then says where each state's events lead", () => {
     expect(describeChart(graph).split("\n")).toEqual([
       "Statechart of order: 5 states and 3 transitions. It starts in cart. Nothing leads to orphan.",
-      "cart: CHECKOUT goes to payment.",
+      "cart: CHECKOUT (Pay for it) goes to payment.",
       "payment (a group): Taking the money; starts in payment.card; CANCEL goes to cart.",
       "payment.card: PAID goes to done.",
       "done (final): no events.",

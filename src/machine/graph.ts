@@ -74,7 +74,9 @@ export const StateGraphEdge = Schema.Struct({
   /** 1-based branch number, when one event can go several ways that need telling apart. */
   branch: Schema.UndefinedOr(Schema.Number),
   /** The condition this target is taken under, read from the transition function: `context.n > 2`, or `else`. */
-  guard: Schema.UndefinedOr(Schema.String)
+  guard: Schema.UndefinedOr(Schema.String),
+  /** What the event means, as its author describes the transition. */
+  description: Schema.optional(Schema.String)
 })
 export type StateGraphEdge = typeof StateGraphEdge.Type
 
@@ -355,7 +357,8 @@ export function toMachineGraph(machine: AnyStateMachine, name: string | undefine
           kind,
           inferred,
           branch,
-          guard
+          guard,
+          description: transition.description
         }
         edges.push(edge)
         event.push(edge)

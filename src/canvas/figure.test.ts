@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
 
-import { FIGURES, figureOf, figureSize, lineEnd, outlineInset, outlinePath, ringReach, tagColor } from "./figure"
+import {
+  FIGURES,
+  figureOf,
+  figureSize,
+  lineEnd,
+  markReach,
+  outlineInset,
+  outlinePath,
+  ringReach,
+  tagColor
+} from "./figure"
 
 describe("figureOf", () => {
   it("reads only namespaced, known shapes", () => {
@@ -121,15 +131,26 @@ describe("lineEnd", () => {
   })
 
   it("leaves a plain box's line where it is, and one that ends inside the box", () => {
-    expect(lineEnd(undefined, box, { x: 35, y: 60 })).toEqual({ point: { x: 35, y: 60 }, ring: 6 })
+    expect(lineEnd(undefined, box, { x: 35, y: 60 })).toEqual({ point: { x: 35, y: 60 }, ring: 3 })
     expect(lineEnd("diamond", box, { x: 50, y: 40 })).toEqual({ point: { x: 50, y: 40 }, ring: 0 })
   })
 
   it("reaches further out where the outline slopes, to stay level with the ring", () => {
-    // A 45 degree side: the ring 6px off it is 6 * sqrt(2) away, measured straight down.
-    expect(ringReach("diamond", "bottom", 25, 100, 100)).toBeCloseTo(6 * Math.SQRT2, 1)
+    // A 45 degree side: the ring 3px off it is 3 * sqrt(2) away, measured straight down.
+    expect(ringReach("diamond", "bottom", 25, 100, 100)).toBeCloseTo(3 * Math.SQRT2, 1)
     // At the corner, the ring's round join; just beside it, the same circle.
-    expect(ringReach("diamond", "bottom", 50, 100, 100)).toBeCloseTo(6)
-    expect(ringReach("diamond", "bottom", 48, 100, 100)).toBeCloseTo(Math.sqrt(36 - 4) + 2, 1)
+    expect(ringReach("diamond", "bottom", 50, 100, 100)).toBeCloseTo(3)
+    expect(ringReach("diamond", "bottom", 48, 100, 100)).toBeCloseTo(Math.sqrt(9 - 4) + 2, 1)
   })
+})
+
+it("stops a line outside the outermost mark around a state", () => {
+  const ring = ringReach(undefined, "left", 20, 100, 40)
+  const at = (active: boolean, selected: boolean, apart = false) => markReach(ring, { active, selected, apart })
+  expect(at(false, false)).toBe(0)
+  expect(at(true, false)).toBeCloseTo(3)
+  expect(at(true, false, true)).toBeCloseTo(4.5)
+  // Dashes 2px wide: 2px out, or 6px out around a ring.
+  expect(at(false, true)).toBeCloseTo(4)
+  expect(at(true, true)).toBeCloseTo(8)
 })

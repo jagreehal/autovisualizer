@@ -1,17 +1,7 @@
+import { installTestModelContext } from "webmcpable/testing/playwright"
+
 import { expect, test } from "./fixtures"
 import { docsPage, shows, TOGGLE_JSON } from "./docs-page"
-
-interface Offered {
-  name: string
-  signal: AbortSignal
-  execute(input: { event?: string }): Promise<object>
-}
-declare global {
-  interface Window {
-    /** What the stand-in for WebMCP has been given. */
-    offered: Array<Offered>
-  }
-}
 
 test.describe("<auto-visualizer> on a running machine", () => {
   test("follows the region that moved", async ({ page, baseURL }) => {
@@ -137,52 +127,54 @@ test.describe("<auto-visualizer> on a running machine", () => {
     await expect(state("off")).toHaveAttribute("aria-current", "true")
   })
 
-  test("a chart with tools is offered to the browser's agent, to read and to step", async ({ page, baseURL }) => {
-    // A stand-in for WebMCP's window.toolManager, which keeps what the page registers.
-    await page.addInitScript(() => {
-      const registered: Array<Offered> = []
-      Object.assign(window, {
-        offered: registered,
-        toolManager: {
-          registerTool: async (tool: Offered) => {
-            registered.push(tool)
-            tool.signal.addEventListener("abort", () => registered.splice(registered.indexOf(tool), 1))
-          }
+  for (const api of ["toolManager", "modelContext"])
+    test(`a chart with tools is offered to the browser's agent through ${api}, to read and to step`, async ({
+      page,
+      baseURL
+    }) => {
+      const agent = await installTestModelContext(page)
+      if (api === "modelContext") await page.addInitScript(() => Reflect.deleteProperty(window, "toolManager"))
+      const definition = JSON.stringify({
+        id: "toggle",
+        initial: "off",
+        states: {
+          off: { on: { TOGGLE: { target: "on", description: "Press the switch" } } },
+          on: { on: { TOGGLE: { target: "off" } } }
         }
       })
-    })
-    await docsPage(
-      page,
-      baseURL,
-      `<auto-visualizer id="lamp" tools style="height: 300px"><script type="application/json">${TOGGLE_JSON}</script></auto-visualizer>
-       <auto-visualizer id="quiet" style="height: 300px"><script type="application/json">${TOGGLE_JSON}</script></auto-visualizer>`
-    )
-    const chart = page.locator("#lamp")
-    const state = (name: string) => chart.getByRole("group", { name, exact: true })
-    await expect(state("off")).toHaveAttribute("aria-current", "true")
-    // Only the chart that asked is offered.
-    await expect
-      .poll(() => page.evaluate(() => window.offered.map((tool) => tool.name)))
-      .toEqual(["statechart-lamp-read", "statechart-lamp-send"])
+      await docsPage(
+        page,
+        baseURL,
+        `<auto-visualizer id="lamp" tools style="height: 300px"><script type="application/json">${definition}</script></auto-visualizer>
+         <auto-visualizer id="quiet" style="height: 300px"><script type="application/json">${definition}</script></auto-visualizer>`
+      )
+      expect(await page.evaluate(() => "toolManager" in window)).toBe(api === "toolManager")
+      const chart = page.locator("#lamp")
+      const state = (name: string) => chart.getByRole("group", { name, exact: true })
+      await expect(state("off")).toHaveAttribute("aria-current", "true")
+      // Only the chart that asked is offered.
+      const names = async () => (await agent.getTools()).map((tool) => tool.name)
+      await expect.poll(names).toEqual(["statechart-lamp-read", "statechart-lamp-send"])
 
-    const run = (name: string, input: { event?: string }) =>
-      page.evaluate(([tool, given]) => window.offered.find((offered) => offered.name === tool)?.execute(given), [
-        name,
-        input
-      ] as const)
-    expect(await run("statechart-lamp-read", {})).toMatchObject({
-      active: ["toggle", "toggle.off"],
-      accepts: ["TOGGLE"]
-    })
-    expect(await run("statechart-lamp-send", { event: "TOGGLE" })).toMatchObject({
-      handled: true,
-      active: ["toggle", "toggle.on"]
-    })
-    // The reader sees what the agent did.
-    await expect(state("on")).toHaveAttribute("aria-current", "true")
+      const run = async (name: string, input = {}) => JSON.parse(await agent.callTool(name, input))
+      expect(await run("statechart-lamp-read")).toMatchObject({
+        active: ["toggle", "toggle.off"],
+        accepts: ["TOGGLE"],
+        transitions: [{ event: "TOGGLE", description: "Press the switch" }, { event: "TOGGLE" }]
+      })
+      expect(await agent.callTool("statechart-lamp-send", {})).toContain("event")
+      expect(await run("statechart-lamp-send", { event: "TOGGLE" })).toMatchObject({
+        handled: true,
+        active: ["toggle", "toggle.on"]
+      })
+      // The reader sees what the agent did.
+      await expect(state("on")).toHaveAttribute("aria-current", "true")
+      expect(await run("statechart-lamp-send", { event: { type: "TOGGLE", by: "agent" } })).toMatchObject({
+        active: ["toggle", "toggle.off"]
+      })
 
-    // A chart that leaves the page takes its tools with it.
-    await chart.evaluate((element) => element.remove())
-    await expect.poll(() => page.evaluate(() => window.offered.length)).toBe(0)
-  })
+      // A chart that leaves the page takes its tools with it.
+      await chart.evaluate((element) => element.remove())
+      await expect.poll(names).toEqual([])
+    })
 })

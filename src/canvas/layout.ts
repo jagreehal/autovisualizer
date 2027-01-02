@@ -6,7 +6,7 @@
  * Each transition's pill is a node of its own, `source → pill → target`: ELK spaces pills like
  * states, so no pill covers another pill, a state or a line.
  */
-import { figureOf, figureSize, lineEnd } from "./figure"
+import { figureOf, figureSize, lineEnd, tagColor } from "./figure"
 import { eventName, chipLabel, chipsOf, guardLabel, FONT, SIZE, ancestry, pillHome, wrap } from "./geometry"
 
 import type { Change } from "./diff"
@@ -51,6 +51,8 @@ export interface TransitionEdgeData extends Record<string, unknown> {
   readonly points: ReadonlyArray<Point>
   /** How much to shorten each end while its state is active, so the line stops at the ring. */
   readonly rings: { readonly source: number; readonly target: number }
+  /** Whether each end's state has an outline of its own colour, which an active ring stands apart from. */
+  readonly apart: { readonly source: boolean; readonly target: boolean }
   readonly label: Point & { readonly width: number; readonly height: number }
 }
 
@@ -354,8 +356,12 @@ export async function layout(
   const endOn = (stateId: string, point: Point) => {
     const box = boxes.get(flowId(stateId))
     const state = states.get(flowId(stateId))
-    if (box === undefined || state === undefined || state.children.length > 0) return { point, ring: 0 }
-    return lineEnd(figureOf(state.tags), { x: box.x, y: box.y, width: box.width ?? 0, height: box.height ?? 0 }, point)
+    if (box === undefined || state === undefined || state.children.length > 0) return { point, ring: 0, apart: false }
+    const size = { width: box.width ?? 0, height: box.height ?? 0 }
+    return {
+      ...lineEnd(figureOf(state.tags), { x: box.x, y: box.y, ...size }, point),
+      apart: state.kind === "final" || tagColor(state.tags) !== undefined
+    }
   }
   const edges = graph.edges.flatMap((edge): Array<TransitionFlowEdge> => {
     const halves = [sections.get(`${edge.id}:in`), sections.get(`${edge.id}:out`)]
@@ -381,6 +387,7 @@ export async function layout(
           edge,
           points: [source.point, ...afterFirst, ...out.slice(0, -1), target.point],
           rings: { source: source.ring, target: target.ring },
+          apart: { source: source.apart, target: target.apart },
           label: { x: pill.x, y: pill.y, width: pill.width ?? 0, height: pill.height ?? 0 }
         }
       }

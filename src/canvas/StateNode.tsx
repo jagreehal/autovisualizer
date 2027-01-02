@@ -13,7 +13,17 @@ import { use } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-import { RING, figureOf, outlineInset, outlinePath, ringReach, tagColor, tintOutline } from "./figure"
+import {
+  RING,
+  SELECTED,
+  figureOf,
+  markReach,
+  outlineInset,
+  outlinePath,
+  ringReach,
+  tagColor,
+  tintOutline
+} from "./figure"
 import { finalTone } from "./final-tone"
 import { chipLabel, chipsOf } from "./geometry"
 import { SIZE } from "./layout"
@@ -64,24 +74,26 @@ interface InitialMarkerProps {
   readonly figure: Figure | undefined
   readonly width: number
   readonly height: number
-  /** The state is active or selected. */
-  readonly marked: boolean
+  /** What is drawn around the state, as `markReach` takes it. */
+  readonly mark: Parameters<typeof markReach>[1]
 }
 
 /** The dot-and-arrow that marks a parent's initial state: its tip on the state's outline, or on the mark around it. */
-function InitialMarker({ figure, width, height, marked }: InitialMarkerProps) {
+function InitialMarker({ figure, width, height, mark }: InitialMarkerProps) {
   // Near the top of a box; a quarter of the way down a shape, where its left side faces the arrow.
   const y = figure === undefined ? 8 : height / 4
   const inset = outlineInset(figure, "left", y, width, height)
-  const reach = marked ? ringReach(figure, "left", y, width, height) : 0
+  const reach = markReach(ringReach(figure, "left", y, width, height), mark)
   // Clear of the mark, it moves out while that keeps the dot inside the parent, then the arrow shortens.
   const shift = Math.min(reach, inset)
   const tip = 26 - (reach - shift)
+  // A box places its content inside its border.
+  const border = figure === undefined ? "var(--state-border, var(--sc-line-width))" : "0px"
   return (
     <svg
       aria-label="initial state"
       className="absolute overflow-visible text-sc-edge"
-      style={{ left: inset - shift - 26, top: y - 5 }}
+      style={{ left: `calc(${inset - shift - 26}px - ${border})`, top: y - 5 }}
       width="28"
       height="10"
       viewBox="0 0 28 10"
@@ -154,6 +166,9 @@ function figurePaint(
   }
 }
 
+/** How far off a state its dashed selection line stands: clear of the active ring, if it has one. */
+const selectedGap = (active: boolean) => (active ? SELECTED.ringedGap : SELECTED.gap)
+
 interface FigureOutlineProps {
   readonly figure: Figure
   readonly width: number
@@ -161,30 +176,47 @@ interface FigureOutlineProps {
   readonly paint: Paint
   readonly dashed: boolean
   readonly active: boolean
+  /** The outline has a colour of its own, whatever the theme. */
+  readonly ownColor: boolean
   readonly selected: boolean
 }
 
 /** Drawn behind the state's content and never clipped, so badges, markers and rings stay visible. */
-function FigureOutline({ figure, width, height, paint, dashed, active, selected }: FigureOutlineProps) {
+function FigureOutline({ figure, width, height, paint, dashed, active, ownColor, selected }: FigureOutlineProps) {
   const outline = outlinePath(figure, 0, 0, width, height)
-  // Both marks end where the lines stop. Selected and active: the ring, dashed.
-  const reach = RING.gap + RING.width
-  const gap = active ? RING.gap : reach - 2
   return (
     <svg aria-hidden className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible">
       {/* Marks are strokes of the outline itself with the state drawn on top: the same distance off every side. */}
-      {(active || selected) && (
-        <g fill="none" strokeLinejoin="round">
-          <path
-            d={outline}
-            stroke={active ? "var(--sc-active)" : "var(--sc-node-fg)"}
-            strokeOpacity={active ? undefined : 0.5}
-            strokeWidth={2 * reach}
-            strokeDasharray={selected ? "6 4" : undefined}
-          />
-          <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * gap} />
-        </g>
-      )}
+      <g fill="none" strokeLinejoin="round">
+        {selected && (
+          <>
+            <path
+              d={outline}
+              stroke="var(--sc-node-fg)"
+              strokeOpacity={0.5}
+              strokeWidth={2 * (selectedGap(active) + SELECTED.width)}
+              strokeDasharray="6 4"
+            />
+            <path d={outline} stroke="var(--sc-canvas)" strokeWidth={2 * selectedGap(active)} />
+          </>
+        )}
+        {active && (
+          <>
+            {/* A colour the theme gives the shape sets --sc-figure-ring and --sc-figure-gap: see styles.css. */}
+            <path
+              d={outline}
+              stroke={ownColor ? "var(--sc-active)" : "var(--sc-figure-ring, transparent)"}
+              strokeWidth={2 * RING.reach}
+            />
+            <path d={outline} stroke="var(--sc-active)" strokeWidth={2 * RING.width} />
+            <path
+              d={outline}
+              stroke={ownColor ? "var(--sc-canvas)" : "var(--sc-figure-gap, transparent)"}
+              strokeWidth={2 * RING.gap}
+            />
+          </>
+        )}
+      </g>
       <path
         d={outlinePath(figure, 1, 1, width - 2, height - 2)}
         fill={paint.fill}
@@ -207,12 +239,18 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
   const isSelected = selected === state.id
   const isParent = state.children.length > 0
   const figure = isParent ? undefined : figureOf(state.tags)
+  const ownColor = isUnreachable || color !== undefined || state.kind === "final"
   const decorations = (
     <>
       <Handle type="target" position={Position.Left} className="!invisible" />
       <Handle type="source" position={Position.Right} className="!invisible" />
       {isInitial && (
-        <InitialMarker figure={figure} width={width} height={height} marked={!isParent && (isActive || isSelected)} />
+        <InitialMarker
+          figure={figure}
+          width={width}
+          height={height}
+          mark={{ active: !isParent && isActive, selected: !isParent && isSelected, apart: ownColor }}
+        />
       )}
       {isUnreachable && (
         <Flag
@@ -233,12 +271,14 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
   const chips = chipsOf(state)
   // One state takes Tab; the arrow keys move between the rest.
   const reach = { tabIndex: cursor === state.id ? 0 : -1, "data-state": state.id } as const
-  const focus =
-    "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-sc-node-fg focus-visible:outline-solid"
-  // Inspecting is a quieter mark than being active: a dashed outline, in the accent only on an active state's ring.
-  const ring =
-    isSelected &&
-    (isActive && !isParent ? "outline-dashed" : "outline-2 outline-offset-4 outline-dashed outline-sc-node-fg/50")
+  const ringed = isActive && !isParent
+  const focus = cn(
+    "focus-visible:outline-3 focus-visible:outline-sc-node-fg focus-visible:outline-solid",
+    ringed ? "focus-visible:outline-offset-6" : "focus-visible:outline-offset-4"
+  )
+  // Inspecting is a quieter mark than being active: a dashed line, outside an active state's ring.
+  const inspected =
+    isSelected && cn("outline-2 outline-dashed outline-sc-node-fg/50", ringed ? "outline-offset-6" : "outline-offset-2")
 
   if (isParent) {
     return (
@@ -253,7 +293,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
           isRegion && "border-dashed",
           change === "removed" && "border-dashed opacity-85",
           focus,
-          ring
+          inspected
         )}
         style={color === undefined || isRoot ? undefined : { borderColor: color }}
       >
@@ -286,7 +326,7 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
   const tone = isUnreachable
     ? "border-sc-warn-border bg-sc-warn-fill text-sc-warn-fg"
     : color !== undefined
-      ? "border-2"
+      ? "border-2 [--state-border:2px]"
       : finalKind === "errorFinal"
         ? "border-sc-error-final-border bg-sc-error-final-fill text-sc-error-final-fg"
         : finalKind === "final"
@@ -295,74 +335,90 @@ export function StateNodeView({ data, width = 0, height = 0 }: NodeProps<StateFl
             ? "border-sc-active bg-sc-active-fill text-sc-node-fg"
             : "border-sc-node-border bg-sc-node text-sc-node-fg"
   return (
-    <div
-      role="group"
-      {...reach}
-      aria-label={state.key}
-      aria-current={isActive || undefined}
-      aria-description={change === undefined ? undefined : `${change} in this change`}
-      data-figure={figure}
-      className={cn(
-        "relative flex h-full w-full flex-col justify-center gap-1",
-        figure === undefined
-          ? ["rounded-(--sc-radius) border-(length:--sc-line-width)", tone, change === "removed" && "border-dashed"]
-          : "isolate items-center text-center",
-        change === "removed" && "opacity-85",
-        // The active mark: a 4px ring standing 2px off the state.
-        isActive && figure === undefined && "outline-4 outline-offset-2 outline-sc-active",
-        isDimmed && dimmed,
-        // A click walks the simulation here.
-        canGoTo === state.id && "cursor-pointer",
-        focus,
-        canGoTo === state.id &&
-          figure === undefined &&
-          "outline-2 outline-offset-2 outline-sc-active/60 outline-dashed",
-        figure === undefined && ring
-      )}
-      style={
-        figure === undefined
-          ? { paddingInline: SIZE.leafPadX, ...(color === undefined || isUnreachable ? undefined : tint(color)) }
-          : { paddingInline: SIZE.leafPadX, color: paint.fg }
-      }
-    >
-      {figure !== undefined && (
-        <FigureOutline
-          figure={figure}
-          width={width}
-          height={height}
-          paint={paint}
-          dashed={change === "removed"}
-          active={isActive}
-          selected={isSelected}
+    <>
+      {/* The active mark around a box, set out as RING in figure.ts. Outside the state, whose own outline is for focus. */}
+      {isActive && figure === undefined && (
+        <span
+          aria-hidden
+          data-ring
+          className={cn(
+            "pointer-events-none absolute inset-0 rounded-(--sc-radius) outline-sc-active outline-solid",
+            // 1px under the state's own border, or clear of one with a colour of its own.
+            ownColor ? "outline-3 outline-offset-[1.5px]" : "outline-4 -outline-offset-1"
+          )}
         />
       )}
-      {decorations}
-      <div className="flex items-center gap-2" style={{ height: chips.length > 0 ? 30 : undefined }}>
-        {finalKind === "errorFinal" ? (
-          <CircleXIcon className="size-5 shrink-0" strokeWidth={2.5} />
-        ) : finalKind === "final" ? (
-          <CircleDotIcon className="size-5 shrink-0" strokeWidth={2.5} />
-        ) : null}
-        <span
-          className={cn(
-            "truncate text-xl leading-none font-semibold tracking-tight",
-            change === "removed" && "line-through"
-          )}
-        >
-          {state.key}
-        </span>
+      <div
+        role="group"
+        {...reach}
+        aria-label={state.key}
+        aria-current={isActive || undefined}
+        aria-description={change === undefined ? undefined : `${change} in this change`}
+        data-figure={figure}
+        className={cn(
+          "relative flex h-full w-full flex-col justify-center gap-1",
+          figure === undefined
+            ? ["rounded-(--sc-radius) border-(length:--sc-line-width)", tone, change === "removed" && "border-dashed"]
+            : "isolate items-center text-center",
+          change === "removed" && "opacity-85",
+          isDimmed && dimmed,
+          // A click walks the simulation here.
+          canGoTo === state.id && "cursor-pointer",
+          focus,
+          canGoTo === state.id &&
+            figure === undefined &&
+            "outline-2 outline-offset-2 outline-sc-active/60 outline-dashed",
+          figure === undefined && inspected
+        )}
+        style={
+          figure === undefined
+            ? {
+                paddingInline: SIZE.leafPadX,
+                ...(color === undefined || isUnreachable ? undefined : tint(color))
+              }
+            : { paddingInline: SIZE.leafPadX, color: paint.fg }
+        }
+      >
+        {figure !== undefined && (
+          <FigureOutline
+            figure={figure}
+            width={width}
+            height={height}
+            paint={paint}
+            dashed={change === "removed"}
+            active={isActive}
+            ownColor={ownColor}
+            selected={isSelected}
+          />
+        )}
+        {decorations}
+        <div className="flex items-center gap-2" style={{ height: chips.length > 0 ? 30 : undefined }}>
+          {finalKind === "errorFinal" ? (
+            <CircleXIcon className="size-5 shrink-0" strokeWidth={2.5} />
+          ) : finalKind === "final" ? (
+            <CircleDotIcon className="size-5 shrink-0" strokeWidth={2.5} />
+          ) : null}
+          <span
+            className={cn(
+              "truncate text-xl leading-none font-semibold tracking-tight",
+              change === "removed" && "line-through"
+            )}
+          >
+            {state.key}
+          </span>
+        </div>
+        {lines.length > 0 && (
+          // Broken where the layout measured it, so the state is exactly as tall as its text.
+          <p className="text-[13px] font-normal opacity-90" style={{ lineHeight: `${SIZE.descriptionLine}px` }}>
+            {lines.map((line, i) => (
+              <span key={i} className="block whitespace-nowrap">
+                {line}
+              </span>
+            ))}
+          </p>
+        )}
+        <Chips chips={chips} />
       </div>
-      {lines.length > 0 && (
-        // Broken where the layout measured it, so the state is exactly as tall as its text.
-        <p className="text-[13px] font-normal opacity-90" style={{ lineHeight: `${SIZE.descriptionLine}px` }}>
-          {lines.map((line, i) => (
-            <span key={i} className="block whitespace-nowrap">
-              {line}
-            </span>
-          ))}
-        </p>
-      )}
-      <Chips chips={chips} />
-    </div>
+    </>
   )
 }

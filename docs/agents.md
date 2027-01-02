@@ -4,7 +4,7 @@ Two ways to hand a chart to a model: as tools a browser's agent can call on your
 
 ## For the browser's agent, with WebMCP
 
-Add `tools` and a chart offers itself to the browser's agent through [WebMCP](https://webmachinelearning.github.io/webmcp/) (`window.toolManager`): one tool reads where the machine is, what it accepts and every transition with its condition; the other sends an event and reports where the machine went. The reader watches the chart move as the agent steps it. Tools are named after the element's `id` (`statechart-checkout-read`, `statechart-checkout-send`), and go when the chart leaves the page. In a browser without WebMCP, `tools` does nothing.
+Add `tools` and a chart offers itself to the browser's agent through [WebMCP](https://webmachinelearning.github.io/webmcp/): one tool reads where the machine is, what it accepts and every transition with its condition; the other sends an event and reports where the machine went. The reader watches the chart move as the agent steps it. Tools are named after the element's `id` (`statechart-checkout-read`, `statechart-checkout-send`), and go when the chart leaves the page. It works through `window.toolManager` and, in versions of Chrome before it, `document.modelContext`. In a browser without WebMCP, `tools` does nothing.
 
 ```html
 <auto-visualizer id="checkout" tools src="/machines/checkout.machine.json"></auto-visualizer>
@@ -19,11 +19,13 @@ Both tools answer with the same report:
 | `accepts` | Events the machine takes from here. |
 | `context` | The machine's context, as an object. |
 | `done` | Whether the machine reached a final state. |
-| `transitions` | Every transition drawn: `from`, `event`, `to`, and `when` for the condition it is taken under. |
+| `transitions` | Every transition drawn: `from`, `event`, `to`, `when` for the condition it is taken under, and `description` for what its author says the event means. |
 
 The send tool adds `handled`. It is false when no state took the event. For a chart following a live actor, `handled` says whether the machine was accepting the event when it was sent.
 
-Both tools are marked `outputTrustHint: "untrusted"`. Machine ids, event names and context come from the page, so an agent should treat them as content to read.
+Describe a transition (`ADD_ITEM: { target: "cart", description: "Add an item to the cart." }`) and the agent reads what the event is for. The MCP app's text and `describe()` include it too.
+
+Both tools mark their output as untrusted. Machine ids, event names and context come from the page, so an agent should treat them as content to read.
 
 ## In a conversation, as an MCP app
 

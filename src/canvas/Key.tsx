@@ -26,7 +26,7 @@ const line = "w-8 border-t-[1.5px] border-sc-edge"
 
 const MARKS = {
   active: {
-    mark: <span className={`${box} border-sc-active bg-sc-active-fill outline-2 outline-offset-1 outline-sc-active`} />,
+    mark: <span className={`${box} border-[3px] border-sc-active bg-sc-active-fill`} />,
     means: "Where the machine is now"
   },
   sendable: {

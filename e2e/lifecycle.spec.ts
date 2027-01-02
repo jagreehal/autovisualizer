@@ -318,5 +318,45 @@ test.describe("The element's lifecycle", () => {
       return [style.getPropertyValue("--sc-edge"), style.getPropertyValue("--sc-active")]
     })
     expect(colors).toEqual(["CanvasText", "Highlight"])
+
+    // The active state keeps its outline while it has the keyboard's focus.
+    const off = chart.getByRole("group", { name: "off", exact: true })
+    await off.focus()
+    await page.keyboard.press("Shift")
+    await expect(chart.locator("[data-ring]")).toHaveCSS("outline-width", "4px")
+  })
+
+  test("marks the active state with one outline, and keeps it solid when the state is chosen", async ({
+    page,
+    baseURL
+  }) => {
+    const machine = (tags: ReadonlyArray<string>) =>
+      JSON.stringify({ id: "pay", initial: "cart", states: { cart: { tags } } })
+    await pageWith(
+      page,
+      baseURL,
+      `<auto-visualizer id="plain" definition='${machine([])}'></auto-visualizer>
+       <auto-visualizer id="coloured" definition='${machine(["color:#2f7fd1"])}'></auto-visualizer>`
+    )
+    const cart = (id: string) => page.locator(`#${id}`).getByRole("group", { name: "cart", exact: true })
+    const ring = (id: string) => page.locator(`#${id} [data-ring]`)
+    await expect(ring("plain")).toHaveCSS("outline-width", "4px")
+    // The page shows between the state's own colour and the ring.
+    await expect(ring("coloured")).toHaveCSS("outline-width", "3px")
+    await expect(ring("coloured")).toHaveCSS("outline-offset", /^1(\.5)?px$/)
+
+    // The start arrow's tip meets the ring, 4.5px out.
+    const gap = await cart("coloured").evaluate((state) => {
+      const tip = state.querySelector('[aria-label="initial state"] path:last-child')
+      if (!(tip instanceof SVGGraphicsElement)) return undefined
+      const { x, width } = tip.getBBox()
+      const at = new DOMPoint(x + width, 0).matrixTransform(tip.getScreenCTM() ?? undefined)
+      return (state.getBoundingClientRect().left - at.x) / (tip.getScreenCTM()?.a ?? 1)
+    })
+    expect(gap).toBeCloseTo(4.5, 0)
+
+    await cart("plain").click()
+    await expect(cart("plain")).toHaveCSS("outline-style", "dashed")
+    await expect(ring("plain")).toHaveCSS("outline-width", "4px")
   })
 })

@@ -155,9 +155,15 @@ export function outlineInset(figure: Figure | undefined, side: Side, at: number,
   }
 }
 
-/** The active mark: a ring this wide, standing this far off the state's outline. */
-export const RING = { width: 4, gap: 2 } as const
-const RING_REACH = RING.width + RING.gap
+/**
+ * The active mark thickens a state's outline by `width`. Around an outline with a colour of its own it is a ring, from
+ * `gap` out to `reach`, so both can be read.
+ */
+export const RING = { width: 3, gap: 1.5, reach: 4.5 } as const
+/** How much further out a line stops at a ring that stands apart: see `ringReach`. */
+export const APART = RING.reach / RING.width
+/** The dashes around a selected state, set out past the ring when it has one. */
+export const SELECTED = { width: 2, gap: 2, ringedGap: 6 } as const
 
 /**
  * How far the ring reaches from the outline, measured straight out of `side` at `at`: further where the outline slopes.
@@ -166,13 +172,21 @@ const RING_REACH = RING.width + RING.gap
 export function ringReach(figure: Figure | undefined, side: Side, at: number, w: number, h: number): number {
   const length = side === "top" || side === "bottom" ? w : h
   const here = outlineInset(figure, side, at, w, h)
-  let reach = RING_REACH
-  for (let along = -RING_REACH; along <= RING_REACH; along += 0.25) {
+  let reach: number = RING.width
+  for (let along = -RING.width; along <= RING.width; along += 0.25) {
     if (at + along < 0 || at + along > length) continue
     const out = here - outlineInset(figure, side, at + along, w, h)
-    reach = Math.max(reach, out + Math.sqrt(RING_REACH ** 2 - along ** 2))
+    reach = Math.max(reach, out + Math.sqrt(RING.width ** 2 - along ** 2))
   }
   return reach
+}
+
+/** How far from its state a line stops: outside the outermost mark around it. `ring` is the state's `ringReach`. */
+export function markReach(ring: number, state: { active: boolean; selected: boolean; apart: boolean }): number {
+  const gap = state.active ? SELECTED.ringedGap : SELECTED.gap
+  if (state.selected) return (ring * (gap + SELECTED.width)) / RING.width
+  if (!state.active) return 0
+  return state.apart ? ring * APART : ring
 }
 
 export interface LineEnd {
@@ -234,7 +248,7 @@ export function outlinePath(figure: Figure, x: number, y: number, w: number, h: 
       const rim = (to: number, sweep: number) => `A${r(w / 2)} ${r(ry)} 0 0 ${sweep} ${r(to)} ${r(y + ry)}`
       return (
         `M${r(x)} ${r(y + ry)} ${rim(x + w, 1)} V${r(y + h - ry)} ` +
-        `A${r(w / 2)} ${r(ry)} 0 0 1 ${r(x)} ${r(y + h - ry)} Z M${r(x)} ${r(y + ry)} ${rim(x + w, 0)}`
+        `A${r(w / 2)} ${r(ry)} 0 0 1 ${r(x)} ${r(y + h - ry)} Z M${r(x + w)} ${r(y + ry)} ${rim(x, 1)}`
       )
     }
     case "circle":

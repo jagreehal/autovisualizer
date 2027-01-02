@@ -3,6 +3,7 @@ import { createMachine } from "xstate"
 
 import { toMachineGraph } from "../machine/graph"
 
+import { ringReach } from "./figure"
 import { toSvg } from "./svg"
 
 import type { Laidout, StateFlowNode, TransitionFlowEdge } from "./layout"
@@ -50,7 +51,8 @@ const edges = graph.edges.map((edge, i): TransitionFlowEdge => ({
       { x: 120, y: 90 + i * 60 },
       { x: 260, y: 90 + i * 60 }
     ],
-    rings: { source: 6, target: 6 },
+    rings: { source: 3, target: 3 },
+    apart: { source: false, target: false },
     label: { x: 150, y: 73 + i * 60, width: 80, height: 34 }
   }
 }))
@@ -81,20 +83,57 @@ describe("toSvg", () => {
     expect(svg).toContain('fill="var(--sc-pill)">2</text>')
   })
 
-  it("draws a still image for one frame, with the active state ringed", () => {
+  it("draws a still image for one frame, with one thick outline on the active state", () => {
     const svg = toSvg(laidout, [off], { title: "Toggle" })
     expect(svg).not.toContain("@keyframes")
     expect(svg).toContain(">off</text>")
-    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="12"/)
+    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="7.5"/)
+    expect(svg).not.toContain('stroke="var(--sc-canvas)" stroke-width="4.5"')
   })
 
   it("stops lines at the ring of the state that is active", () => {
     // TOGGLE runs from 120 to 260 at y 90: `off` is its source, `on` its target.
-    expect(toSvg(laidout, [off], { title: "Toggle" })).toContain('d="M126 90 L260 90"')
-    expect(toSvg(laidout, [on], { title: "Toggle" })).toContain('d="M120 90 L254 90"')
+    expect(toSvg(laidout, [off], { title: "Toggle" })).toContain('d="M123.8 90 L260 90"')
+    expect(toSvg(laidout, [on], { title: "Toggle" })).toContain('d="M120 90 L256.3 90"')
     const both = toSvg(laidout, [off, on], { title: "Toggle" })
-    expect(both).toContain('d="M126 90 L260 90"')
-    expect(both).toContain('d="M120 90 L254 90"')
+    expect(both).toContain('d="M123.8 90 L260 90"')
+    expect(both).toContain('d="M120 90 L256.3 90"')
+  })
+
+  it("adds 3px to the active outline in an animated SVG with wider lines", () => {
+    const svg = toSvg(laidout, [off, on], {
+      title: "Toggle",
+      theme: { scheme: "light", colors: {}, lineWidth: 3 }
+    })
+    expect(svg).toContain('stroke="var(--sc-active)" stroke-width="9"')
+  })
+
+  it("ends an incoming arrow at the outside of a coloured active state's ring", () => {
+    const incoming = edges[0]
+    if (incoming.data === undefined) throw new Error("missing incoming transition")
+    const chart = {
+      ...laidout,
+      edges: [
+        {
+          ...incoming,
+          data: {
+            ...incoming.data,
+            points: [
+              { x: 118, y: 90 },
+              { x: 280, y: 90 }
+            ],
+            rings: { ...incoming.data.rings, target: ringReach(undefined, "left", 16, 90, 46) }
+          }
+        }
+      ]
+    }
+    const svg = toSvg(chart, [on], {
+      title: "Toggle",
+      changes: new Map([["toggle.on", "added"]]),
+      theme: { scheme: "light", colors: {}, lineWidth: 3 }
+    })
+    // The ring extends 4.5px beyond the outer half of the 3px state stroke.
+    expect(svg).toMatch(/d="M118 90 L274 90"[^>]*marker-end=/)
   })
 
   it("keeps the added outline visible on an active state in a comparison", () => {
@@ -103,7 +142,20 @@ describe("toSvg", () => {
       changes: new Map([["toggle.off", "added"]])
     })
     expect(svg).toMatch(/fill="var\(--sc-active-fill\)" stroke="var\(--sc-added\)"/)
-    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="12"/)
+    expect(svg).toMatch(/stroke="var\(--sc-active\)" stroke-width="10.5"/)
+    // The canvas shows between the two colours.
+    expect(svg).toContain('stroke="var(--sc-canvas)" stroke-width="4.5"')
+  })
+
+  it("keeps a visible gap outside the state outline when exporting a comparison with thicker lines", () => {
+    const svg = toSvg(laidout, [off, on], {
+      title: "Toggle",
+      changes: new Map([["toggle.off", "added"]]),
+      theme: { scheme: "light", colors: {}, lineWidth: 3 }
+    })
+    const gapStrokeWidth = /stroke="var\(--sc-canvas\)" stroke-width="([\d.]+)"/.exec(svg)?.[1]
+    // The state's own line covers the first 3px.
+    expect((Number(gapStrokeWidth) - 3) / 2).toBe(1.5)
   })
 
   it("animates several frames, and holds the last one for readers who ask for less motion", () => {
