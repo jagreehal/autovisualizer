@@ -1,5 +1,23 @@
 # autovisualizer
 
+## 0.15.0
+
+### Minor Changes
+
+- bc20824: Charts show what your page knows about a run, and follow one finger on a phone.
+  
+  - `details` lists names and values in a table under the chart, such as a customer or a trace id with its link. `stateDetails` lists them for one state, in a box that opens when a reader points at it, tabs to it or taps it. A value can be a link, and can have a copy button. Set either again as a live run changes. The `show-statechart` tool takes both.
+  - On a touch screen, one finger pans a chart sideways, and a pinch works from anywhere on it.
+  - Page CSS styles the chart's parts with `auto-visualizer ::part(details)`, with a space after the tag's name.
+
+### Patch Changes
+
+- 8826afc: The docs, home page and MCP tool show that any workflow or process can be drawn and stepped through, as well as XState machines: from JSON anywhere, and from a Mermaid state diagram in the embed and the playground.
+- bbbf78e: The playground's **Connect** button, the home page and the docs show how to add the MCP server to Claude, Claude Code, Codex, Cursor and VS Code, and how to install the agent skills with `npx skills add jagreehal/autovisualizer`.
+- c56e279: Links in a chart drawn in a conversation open through the chat app, and show their address. `details` and `state-details` take `null` for nothing to say. Keyboard focus goes back to a state when a live run clears its details.
+- 99db60f: A value in `details` or `stateDetails` takes `undefined` for a part the page doesn't have, such as a trace with no link yet. The docs show how to link a run to its OpenTelemetry trace.
+- 319cb95: The docs are a site at https://auto-visualizer.vercel.app/docs/, with search and examples that run on the page.
+
 ## 0.14.0
 
 ### Minor Changes

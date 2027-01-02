@@ -95,13 +95,13 @@ function Place({ title, lead, children }: PlaceProps) {
   )
 }
 
-const EMBED = `<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>
+const EMBED = `<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.15.0/public/embed/embed.js"></script>
 
 <auto-visualizer src="/machines/signup.machine.json"
   walkthrough='[{"event":"SUBMIT","note":"create the account"}]'>
 </auto-visualizer>`
 
-const ACTION = `- uses: jagreehal/autovisualizer@v0.14.0
+const ACTION = `- uses: jagreehal/autovisualizer@v0.15.0
   with:
     path: src/machines
     fail-on-regression: true`
