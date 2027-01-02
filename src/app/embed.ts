@@ -12,7 +12,7 @@ const eventOf = (eventJson: string) => {
 }
 
 /** The element's script, at the release this app was built from: tools/pin-version.mjs keeps the version current. */
-const LOADER = `<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.14.0/public/embed/embed.js"></script>`
+const LOADER = `<script type="module" src="https://cdn.jsdelivr.net/npm/autovisualizer@0.15.0/public/embed/embed.js"></script>`
 
 /** The walkthrough's bar, under the chart. */
 const BAR = 48
