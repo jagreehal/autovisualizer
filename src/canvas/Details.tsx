@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { CheckIcon, CopyIcon, EllipsisIcon } from "lucide-react"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -15,7 +15,9 @@ export type DetailValues = Readonly<Record<string, Json | Values | undefined>>
 
 const isValues = Schema.is(Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Json)))
 
-export const hasDetails = (details: DetailValues) => Object.values(details).some((value) => value !== undefined)
+/** Whether there is anything to list. An attribute's JSON can be null, for a run or a state with nothing to say. */
+export const hasDetails = (details: DetailValues | null | undefined): details is DetailValues =>
+  Object.values(details ?? {}).some((value) => value !== undefined)
 
 const SPELT_OUT = new Set(["text", "href", "copy"])
 
@@ -148,6 +150,13 @@ export function StateDetails({ name, details, open, side, onFocused, onClose }: 
     return () => window.removeEventListener("pointerup", lifted, { capture: true })
   })
   const state = () => anchor.current?.closest<HTMLElement>("[data-state-id]")
+  // A live run can clear the last detail while a reader is in the box: they go back to its state.
+  useLayoutEffect(
+    () => () => {
+      if (box.current?.matches(":focus-within")) state()?.focus()
+    },
+    []
+  )
   return (
     <Popover open={open} onOpenChange={(next) => !next && onClose()}>
       <PopoverAnchor asChild>

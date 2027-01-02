@@ -104,4 +104,8 @@ describe("byState", () => {
       ["transfer.fetchRate", "#7c3aed"]
     ])
   })
+
+  it("keeps what a full id says when that is null", () => {
+    expect(byState(graph, { fetchRate: "blue", "transfer.fetchRate": null }).get("transfer.fetchRate")).toBeNull()
+  })
 })

@@ -9,13 +9,14 @@ const LIGHT = {
 /** What a call carries: nothing, or a tool's name and arguments. */
 interface Params {
   name?: string
+  uri?: string
   arguments?: {
     definition:
       | typeof LIGHT
       | { id: string; initial: string; states: Record<string, { entry?: Record<string, string> }> }
     base?: { id: string; initial: string; states: Record<string, Record<string, never>> }
     walkthrough?: ReadonlyArray<{ event: string; note?: string }>
-    details?: Record<string, number>
+    details?: Record<string, number | string>
     stateDetails?: Record<string, Record<string, number>>
     preset?: string
   }
@@ -69,6 +70,67 @@ test.describe("The app as an MCP server", () => {
     ])
       expect(shown.replaceAll("\\", "")).toContain(part)
   })
+
+  for (const host of ["opens", "declines", "has no way to open"])
+    test(`a link in a conversation whose host ${host} links shows its address, and leaves the chart where it is`, async ({
+      page,
+      request
+    }) => {
+      const answer = async (method: string, params: Params) =>
+        JSON.parse((await call(request, method, params)).split("data: ")[1] ?? "").result
+      const result = await answer("tools/call", {
+        name: "show-statechart",
+        arguments: { definition: LIGHT, details: { trace: "https://traces.example.com/4bf92f35" } }
+      })
+      const { contents } = await answer("resources/read", { uri: "ui://views/statechart.html" })
+      await page.route("**/host", (route) =>
+        route.fulfill({ contentType: "text/html", body: '<!doctype html><link rel="icon" href="data:,">' })
+      )
+      // A made-up page may not load from this machine's address, so the test hands the view its files.
+      await page.route(/\/(_mcp-use|assets)\//, async (route) => route.fulfill({ response: await route.fetch() }))
+      await page.goto("/host")
+      // A conversation as a host runs it: the view in a sandbox that opens no windows, talking by message.
+      await page.evaluate(
+        ({ html, result, host }) => {
+          const view = document.createElement("iframe")
+          view.sandbox.add("allow-scripts")
+          view.style.cssText = "width: 700px; height: 600px"
+          const reply = <Result>(id: number, result: Result) =>
+            view.contentWindow?.postMessage({ jsonrpc: "2.0", id, result }, "*")
+          const notify = <Params>(method: string, params: Params) =>
+            view.contentWindow?.postMessage({ jsonrpc: "2.0", method, params }, "*")
+          window.addEventListener("message", ({ data }) => {
+            if (data.method === "ui/initialize")
+              reply(data.id, {
+                protocolVersion: data.params.protocolVersion,
+                hostInfo: { name: "host", version: "1" },
+                hostCapabilities: host === "has no way to open" ? {} : { openLinks: {} },
+                hostContext: { theme: "light" }
+              })
+            if (data.method === "ui/notifications/initialized") {
+              notify("ui/notifications/tool-input", { arguments: {} })
+              notify("ui/notifications/tool-result", result)
+            }
+            if (data.method === "ui/open-link") {
+              document.title = data.params.url
+              reply(data.id, { isError: host === "declines" })
+            }
+          })
+          view.srcdoc = html
+          document.body.append(view)
+        },
+        { html: contents[0].text, result, host }
+      )
+      const view = page.frameLocator("iframe")
+      await view.getByRole("button", { name: "TOGGLE" }).and(view.locator(":enabled")).first().click()
+      const on = view.getByRole("group", { name: "on", exact: true })
+      await expect(on).toHaveAttribute("aria-current", "true")
+      const trace = "https://traces.example.com/4bf92f35"
+      await view.getByRole("link", { name: trace }).click()
+      await expect(view.getByText(trace)).toHaveCount(2)
+      if (host !== "has no way to open") await expect(page).toHaveTitle(trace)
+      await expect(on).toHaveAttribute("aria-current", "true")
+    })
 
   test("show-statechart counts states with no incident transitions", async ({ request }) => {
     const shown = await call(request, "tools/call", { name: "show-statechart", arguments: { definition: LIGHT } })
