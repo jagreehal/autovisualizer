@@ -1,0 +1,80 @@
+/* The chart's own palette: pine lines on a pale ground, and orchid for where you are. */
+:root {
+  --sl-font: "Geist Variable";
+  --sl-font-mono: "Geist Mono Variable";
+  --sl-content-width: 50rem;
+  --sl-color-accent-low: #4a1236;
+  --sl-color-accent: #ff8fd2;
+  --sl-color-accent-high: #ffc4e7;
+  --sl-color-white: #f2faf6;
+  --sl-color-gray-1: #dbe8e2;
+  --sl-color-gray-2: #b4c8c0;
+  --sl-color-gray-3: #8fa99f;
+  --sl-color-gray-4: #48645b;
+  --sl-color-gray-5: #24403a;
+  --sl-color-gray-6: #12231f;
+  --sl-color-black: #08110f;
+  --sl-color-text-accent: var(--sl-color-accent);
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #fbe3f2;
+  --sl-color-accent: #b0187f;
+  --sl-color-accent-high: #6b0c4c;
+  --sl-color-white: #12302b;
+  --sl-color-gray-1: #1d3d37;
+  --sl-color-gray-2: #33544c;
+  --sl-color-gray-3: #4f6b64;
+  --sl-color-gray-4: #7f978f;
+  --sl-color-gray-5: #c3d2cc;
+  --sl-color-gray-6: #e8efec;
+  --sl-color-gray-7: #f3f7f5;
+  --sl-color-black: #fbfdfc;
+}
+
+h1, h2, h3 { letter-spacing: -0.02em; }
+
+/* The page you are on, as a chart marks the state it is in. */
+nav.sidebar a[aria-current="page"] {
+  color: var(--sl-color-white);
+  background: color-mix(in oklab, var(--sl-color-accent) 14%, var(--sl-color-black));
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.site-title { display: flex; align-items: center; gap: 0.75rem; }
+.site-title a { color: var(--sl-color-white); text-decoration: none; }
+.site-title .brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+.site-title .here { color: var(--sl-color-gray-2); }
+
+.play { color: var(--sl-color-gray-2); text-decoration: none; font-size: var(--sl-text-sm); }
+.play:hover { color: var(--sl-color-white); }
+.look select {
+  color: var(--sl-color-gray-1);
+  background: transparent;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 6px;
+  padding: 0.25rem 0.4rem;
+  font: 500 0.8125rem var(--sl-font-mono), monospace;
+}
+.look option { color: #12302b; background: #fff; }
+
+.live-example, .docs-map { margin-block: 1rem 2rem; }
+.live-example auto-visualizer, .docs-map auto-visualizer {
+  display: flow-root;
+  height: 24rem;
+  overflow: hidden;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 14px;
+}
+.docs-map auto-visualizer { height: 30rem; margin-block: 1rem; }
+.docs-map-next { display: flex; align-items: center; min-height: 2.75rem; }
+.docs-map-next a {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--sl-color-black);
+  background: var(--sl-color-accent);
+}

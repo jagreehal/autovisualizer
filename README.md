@@ -80,7 +80,7 @@ A [`stateDiagram-v2`](docs/embed.md#mermaid-diagrams) becomes a diagram you can 
 
 ```html
 <auto-visualizer src="/machines/checkout.ts"></auto-visualizer>
-<auto-visualizer src="/machines/checkout.json"></auto-visualizer>
+<auto-visualizer src="/machines/checkout.machine.json"></auto-visualizer>
 ```
 
 The `<style>` in the first example keeps the page still while the chart loads. Leave it out and the chart sizes itself once it has drawn. The version in the address keeps a published page on the release you tested; the snippets here name the current one.
@@ -106,7 +106,7 @@ Also:
 - [Accessibility](docs/accessibility.md): the chart in words, keyboard use, motion and contrast.
 - [Security](docs/security.md): Content Security Policy and self-hosting.
 - [Reference](docs/reference.md): every attribute, property, event, method, CSS property and part.
-- [All documentation](docs/README.md).
+- [All documentation](docs/README.md), also as [a site with search and running examples](https://auto-visualizer.vercel.app/docs/).
 
 ## Install from npm
 

@@ -50,8 +50,9 @@
   },
   "scripts": {
     "dev": "vite dev --port 3000",
-    "build": "pnpm build:embed && vite build",
+    "build": "pnpm build:embed && pnpm build:docs && vite build",
     "build:embed": "vite build -c vite.embed.config.ts",
+    "build:docs": "astro build --root site",
     "prepublishOnly": "pnpm build:embed && pnpm build:review",
     "changeset": "changeset",
     "version-packages": "changeset version && node tools/pin-version.mjs && pnpm install --lockfile-only",
@@ -60,8 +61,8 @@
     "test": "vitest run",
     "check-types": "tsc --noEmit",
     "lint": "oxlint",
-    "format": "oxfmt src e2e *.config.ts",
-    "format:check": "oxfmt --check src e2e *.config.ts",
+    "format": "oxfmt src e2e site/src *.config.ts",
+    "format:check": "oxfmt --check src e2e site/src *.config.ts",
     "quality": "pnpm build && pnpm check-types && pnpm lint && pnpm format:check && pnpm test && pnpm size && pnpm reference --check && pnpm test:e2e",
     "test:e2e": "playwright test",
     "start": "node .output/server/index.mjs",
@@ -69,6 +70,7 @@
     "reference": "node tools/reference.mjs"
   },
   "devDependencies": {
+    "@astrojs/starlight": "0.43.4",
     "@axe-core/playwright": "^4.14.1",
     "@babel/parser": "7.29.13",
     "@changesets/cli": "^3.0.3",
@@ -88,6 +90,7 @@
     "@vitejs/plugin-react": "6.2.1",
     "@xstate/effect": "1.0.0-alpha.12",
     "@xyflow/react": "12.12.1",
+    "astro": "7.5.5",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "effect": "^4.1.2",

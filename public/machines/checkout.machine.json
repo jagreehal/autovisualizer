@@ -1,0 +1,11 @@
+{
+  "id": "checkout",
+  "initial": "cart",
+  "states": {
+    "cart": { "on": { "CHECKOUT": { "target": "address" } } },
+    "address": { "on": { "SUBMIT": { "target": "payment" }, "BACK": { "target": "cart" } } },
+    "payment": { "on": { "PAID": { "target": "confirmed" }, "FAIL": { "target": "declined" } } },
+    "declined": { "on": { "RETRY": { "target": "payment" }, "CANCEL": { "target": "cart" } } },
+    "confirmed": { "type": "final" }
+  }
+}

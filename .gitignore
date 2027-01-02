@@ -5,6 +5,8 @@ node_modules
 # build output
 dist
 public/embed
+public/docs
+.astro
 .output
 .vercel
 .tanstack

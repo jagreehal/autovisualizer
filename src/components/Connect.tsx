@@ -6,7 +6,7 @@ import { Snippet } from "./Snippet"
 
 const MCP = "https://auto-visualizer.vercel.app/mcp"
 const ADD_TO_CLAUDE = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Autovisualizer&connectorUrl=${encodeURIComponent(MCP)}`
-const GUIDE = "https://github.com/jagreehal/autovisualizer/blob/main/docs/agents.md"
+const GUIDE = "https://auto-visualizer.vercel.app/docs/agents/"
 
 /** How to use the charts from an assistant: the MCP server for a chat, the skills for a coding agent. */
 export function Connect() {

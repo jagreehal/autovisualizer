@@ -1,0 +1,14 @@
+---
+import Default from "@astrojs/starlight/components/ThemeSelect.astro"
+
+import { PRESETS } from "../../../src/landing/machines"
+---
+<a href="/play" class="play">Playground</a>
+<label class="look">
+  <span class="sr-only">Look of the charts</span>
+  <select data-look autocomplete="off">{PRESETS.map((name) => <option value={name}>{name}</option>)}</select>
+</label>
+<Default />
+<script>
+  import "../page"
+</script>
