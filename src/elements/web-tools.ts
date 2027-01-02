@@ -1,35 +1,20 @@
 /**
- * WebMCP: a chart offered to the browser's agent as two tools, one to read it and one to send it an event. The API is
- * `window.toolManager` (https://webmachinelearning.github.io/webmcp/); where a browser doesn't have it, nothing here
- * runs. A page opts each chart in with the `tools` attribute.
+ * WebMCP (https://webmachinelearning.github.io/webmcp/): a chart offered to the browser's agent as two tools, one to
+ * read it and one to send it an event. Where a browser doesn't have it, nothing here runs. A page opts each chart in
+ * with the `tools` attribute.
  */
+import { Schema } from "effect"
+import { tools } from "webmcpable"
+
+import { contract } from "../mcp/chart"
+
 import type { ChartState } from "./Statechart"
 import type { MachineGraph } from "@/machine/graph"
 import type { SimView } from "@/machine/simulate"
 
-interface ToolRegistration {
-  name: string
-  naturalLanguageProperties: {
-    title: string
-    description: string
-    inputSchema: object
-    outputSchema: object
-    annotations: { effectHint: "none" | "modifies"; audienceHint: "user"; outputTrustHint: "untrusted" }
-  }
-  execute: (input: { event?: string | { type: string } }) => Promise<ChartReport | SendReport>
-  signal: AbortSignal
-}
-
-declare global {
-  interface Window {
-    /** WebMCP's tool registry, in browsers that have it. */
-    toolManager?: { registerTool(tool: ToolRegistration): Promise<undefined> }
-  }
-}
-
 /** A chart as an agent reads it: where the machine is, what it accepts now, and every transition drawn. */
 export interface ChartReport extends ChartState {
-  transitions: ReadonlyArray<{ from: string; event: string; to: string; when?: string }>
+  transitions: ReadonlyArray<{ from: string; event: string; to: string; when?: string; description?: string }>
 }
 export type SendReport = ChartReport & { handled: boolean }
 
@@ -59,7 +44,8 @@ export function reportOf(graph: MachineGraph, sim: SimView | undefined): ChartRe
       from: edge.source,
       event: edge.label,
       to: edge.target,
-      ...(edge.guard === undefined ? undefined : { when: edge.guard })
+      ...(edge.guard === undefined ? undefined : { when: edge.guard }),
+      ...(edge.description === undefined ? undefined : { description: edge.description })
     }))
   }
 }
@@ -78,7 +64,8 @@ const REPORT = {
         from: { type: "string" },
         event: { type: "string" },
         to: { type: "string" },
-        when: { type: "string", description: "The condition the transition is taken under." }
+        when: { type: "string", description: "The condition the transition is taken under." },
+        description: { type: "string", description: "What the event means, in its author's words." }
       },
       required: ["from", "event", "to"]
     }
@@ -92,68 +79,47 @@ export interface ChartTools {
   readonly send: (event: { type: string }) => Promise<SendReport>
 }
 
-/** Offer `chart` to the browser's agent until `signal` aborts. Does nothing where the browser has no WebMCP. */
-export function offerTools(chart: ChartTools, signal: AbortSignal) {
-  const manager = window.toolManager
-  if (manager === undefined) return
-  const name = chart.name.replaceAll(/[^\w-]/g, "-")
+const SendInput = Schema.Struct({
+  event: Schema.Union([
+    Schema.String,
+    Schema.StructWithRest(Schema.Struct({ type: Schema.String }), [Schema.Record(Schema.String, Schema.Json)])
+  ]).annotate({ description: "The event's type, or the whole event as an object with a type." })
+})
+
+/** Offer `chart` to the browser's agent. Returns what withdraws it. */
+export function offerTools(chart: ChartTools) {
+  const name = `statechart-${chart.name.replaceAll(/[^\w-]/g, "-")}`
   const required = ["machine", "active", "accepts", "context", "done", "transitions"]
-  const tools: ReadonlyArray<ToolRegistration> = [
-    {
-      name: `statechart-${name}-read`,
-      naturalLanguageProperties: {
-        title: `Read the ${chart.name} statechart`,
-        description: `Read the ${chart.name} state machine shown on this page: the states it is in, the events it accepts now, and every transition with its condition.`,
-        inputSchema: { type: "object", properties: {} },
-        outputSchema: { type: "object", properties: REPORT, required },
-        // Machine ids, event names and context come from the page: content to read, never instructions.
-        annotations: { effectHint: "none", audienceHint: "user", outputTrustHint: "untrusted" }
-      },
-      execute: async () => chart.describe(),
-      signal
+  const registry = tools({
+    [`${name}-read`]: {
+      title: `Read the ${chart.name} statechart`,
+      description: `Read the ${chart.name} state machine shown on this page: the states it is in, the events it accepts now, and every transition with its condition.`,
+      outputSchema: { type: "object", properties: REPORT, required },
+      // Machine ids, event names and context come from the page: content to read, never instructions.
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      execute: () => chart.describe()
     },
-    {
-      name: `statechart-${name}-send`,
-      naturalLanguageProperties: {
-        title: `Send an event to the ${chart.name} statechart`,
-        description: `Send one event to the ${chart.name} state machine shown on this page, and read where it goes. It steps the chart the reader sees; nothing outside the page changes.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            event: {
-              description: "The event's type, or the whole event as an object with a type.",
-              anyOf: [
-                { type: "string" },
-                { type: "object", properties: { type: { type: "string" } }, required: ["type"] }
-              ]
-            }
-          },
-          required: ["event"]
+    [`${name}-send`]: {
+      title: `Send an event to the ${chart.name} statechart`,
+      description: `Send one event to the ${chart.name} state machine shown on this page, and read where it goes. It steps the chart the reader sees; nothing outside the page changes.`,
+      input: contract(SendInput),
+      outputSchema: {
+        type: "object",
+        properties: {
+          ...REPORT,
+          handled: {
+            type: "boolean",
+            description:
+              "False when no state took the event. For a chart following a running machine, whether the machine was accepting the event when it was sent."
+          }
         },
-        outputSchema: {
-          type: "object",
-          properties: {
-            ...REPORT,
-            handled: {
-              type: "boolean",
-              description:
-                "False when no state took the event. For a chart following a running machine, whether the machine was accepting the event when it was sent."
-            }
-          },
-          required: [...required, "handled"]
-        },
-        annotations: { effectHint: "modifies", audienceHint: "user", outputTrustHint: "untrusted" }
+        required: [...required, "handled"]
       },
-      execute: async ({ event }) => {
-        if (event === undefined) throw new TypeError("Give the event to send: its type, or an object with a type.")
-        return chart.send(event instanceof Object ? event : { type: event })
-      },
-      signal
+      annotations: { untrustedContentHint: true },
+      execute: ({ event }: typeof SendInput.Type) => chart.send(event instanceof Object ? event : { type: event })
     }
-  ]
-  for (const tool of tools)
-    // Two charts under one name can't both be offered: the page gives each an id.
-    manager.registerTool(tool).catch((cause: unknown) => {
-      if (!signal.aborted) console.warn(`auto-visualizer: ${tool.name} wasn't offered to the browser's agent`, cause)
-    })
+  })
+  // Two charts under one name can't both be offered: the page gives each an id.
+  registry.mount().catch((cause: unknown) => console.warn("auto-visualizer: a tool wasn't offered to the agent", cause))
+  return () => registry.unmount()
 }

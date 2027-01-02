@@ -135,7 +135,7 @@ interface StatechartProps {
   /** Fires in a `live` chart when the reader clicks an event, with the event to send to the real actor. */
   onSend?: (event: JsonObject) => void
   /**
-   * Offer the chart to the browser's agent (WebMCP, `window.toolManager`): one tool reads where the machine is and
+   * Offer the chart to the browser's agent (WebMCP): one tool reads where the machine is and
    * its transitions, another sends it an event. Named by the element's `id`, or else the machine's. Does nothing in
    * a browser without WebMCP.
    */
@@ -531,19 +531,14 @@ export default function Statechart({
   // WebMCP: the browser's agent reads the chart and steps it, as a reader would.
   useEffect(() => {
     if (!tools || graph === undefined) return
-    const offered = new AbortController()
-    offerTools(
-      {
-        name: host()?.id || graph.id,
-        describe: () => reportOf(graph, latest.current.sim),
-        send: async (event) => {
-          const sent = await sendEvent(event)
-          return { ...reportOf(graph, sent.view), handled: sent.handled }
-        }
-      },
-      offered.signal
-    )
-    return () => offered.abort()
+    return offerTools({
+      name: host()?.id || graph.id,
+      describe: () => reportOf(graph, latest.current.sim),
+      send: async (event) => {
+        const sent = await sendEvent(event)
+        return { ...reportOf(graph, sent.view), handled: sent.handled }
+      }
+    })
   }, [tools, graph, sendEvent])
 
   // `element.follow(actor)`: the chart shows where a running actor is, and events clicked on it go to the actor.

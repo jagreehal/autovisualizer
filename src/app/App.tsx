@@ -5,6 +5,7 @@ import {
   DownloadIcon,
   EllipsisIcon,
   MoonIcon,
+  PaletteIcon,
   PlayIcon,
   SunIcon,
   XIcon
@@ -17,7 +18,14 @@ import { layout } from "@/canvas/layout"
 import { themeOn } from "@/canvas/palette"
 import { toSvg } from "@/canvas/svg"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu"
 import { Toaster } from "@/components/ui/sonner"
 import { Textarea } from "@/components/ui/textarea"
 import checkoutExample from "@/examples/checkout.ts?raw"
@@ -27,12 +35,13 @@ import { MachineWorker } from "@/machine/client"
 import { codeFromDefinition, codeFromMermaid } from "@/machine/definition"
 import { allStates } from "@/machine/graph"
 import { unreachableStates } from "@/machine/reach"
+import { Preset } from "@/mcp/chart"
 import { autosave, forgetLink, initialDocument, LONG_LINK, saveFile, shareLink } from "@/storage/document"
 
 import { embedSnippet } from "./embed"
 import { useEmbedHeight } from "./embed-height"
 import { testSteps } from "./test-steps"
-import { useTheme } from "./theme"
+import { useLook, useTheme } from "./theme"
 
 import type { ChartState, RunStep } from "@/elements/Statechart"
 import type { MachineGraph } from "@/machine/graph"
@@ -109,6 +118,7 @@ const baseOf = async (base: NonNullable<Session["base"]>) => {
 export function App() {
   const [theme, toggleTheme] = useTheme()
   const [initial] = useState(() => initialDocument(checkoutExample))
+  const [preset, setPreset] = useLook(initial.session.preset)
   const [text, setText] = useState(initial.session.code)
   // Code from a share link was written by someone else: show it, run it only on request.
   const [pending, setPending] = useState(initial.fromLink)
@@ -223,7 +233,9 @@ export function App() {
       ...(graph === undefined || drawn?.at === 0 ? undefined : { machine: graph.id }),
       ...(drawn?.base === undefined ? undefined : { base: drawn.base }),
       ...(input === undefined ? undefined : { input }),
-      ...(sent.length === 0 ? undefined : { events: sent })
+      ...(sent.length === 0 ? undefined : { events: sent }),
+      // The default too, or the reader would see their own look in its place.
+      preset: preset ?? "pine"
     })
     if (link.length > LONG_LINK)
       return copied(
@@ -250,7 +262,7 @@ export function App() {
     const svg = toSvg(laid, frames, {
       changes: diffed?.changes,
       title: `${graph.id} statechart`,
-      theme: themeOn(document.documentElement, theme)
+      theme: themeOn(document.documentElement, theme, preset)
     })
     await saveFile(svg, `${graph.id}${animated ? ".animated" : ""}.svg`, "svg")
   }
@@ -285,7 +297,11 @@ export function App() {
       () =>
         graph &&
         height !== undefined &&
-        copied(embedSnippet(graph.definitionJson, sent, height, input), "Embed copied", "Paste it into any page.")
+        copied(
+          embedSnippet(graph.definitionJson, sent, height, input, preset),
+          "Embed copied",
+          "Paste it into any page."
+        )
     ],
     ["SVG image", ".svg", run.length > 0, () => void exportSvg(false)],
     ["Animated SVG", stepped ? ".svg" : "send an event first", stepped, () => void exportSvg(true)]
@@ -381,6 +397,23 @@ export function App() {
               {items(more)}
             </DropdownMenuContent>
           </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="Look">
+                <PaletteIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup value={preset ?? "pine"} onValueChange={setPreset}>
+                {Preset.literals.map((name) => (
+                  // Stays open, to try one look after another on the chart.
+                  <DropdownMenuRadioItem key={name} value={name} onSelect={(event) => event.preventDefault()}>
+                    {name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button size="icon-sm" variant="ghost" aria-label="Toggle theme" onClick={toggleTheme}>
             {theme === "dark" ? <SunIcon /> : <MoonIcon />}
           </Button>
@@ -458,6 +491,7 @@ export function App() {
               input: drawn.input,
               base: drawn.base,
               theme,
+              preset,
               style: { display: "block", height: "100%" }
             })
           )}

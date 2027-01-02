@@ -20,7 +20,7 @@ The chart has its own look, and every colour in it is a CSS custom property you 
 | `--autoviz-canvas` | The background. |
 | `--autoviz-node`, `--autoviz-node-border` | A state's fill and outline. |
 | `--autoviz-edge` | Transition lines and the outline of event labels. |
-| `--autoviz-active` | Where the machine is: the active state's ring and the events you can send. |
+| `--autoviz-active` | Where the machine is: the active state's outline and the events you can send. |
 | `--autoviz-radius`, `--autoviz-event-radius` | Corner radius of states (up to `14px`) and of event labels, in px. |
 | `--autoviz-group-radius`, `--autoviz-chrome-radius` | Corner radius of groups of states, and of the controls around the chart. |
 | `--autoviz-line-width` | The weight of outlines and transition lines (`1.5px`). |

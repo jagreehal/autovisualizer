@@ -141,6 +141,74 @@ export const door = createMachine({
     expect(copied).toContain("lamp")
   })
 
+  test("a chosen look goes with the embed, the export and the share link, and is remembered", async ({
+    visualizer,
+    page,
+    browser
+  }) => {
+    await visualizer.goto()
+    await visualizer.canvas.send("ADD_ITEM")
+    await page.getByRole("button", { name: "Look", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "ink" }).click()
+    await expect(page.getByRole("menuitemradio", { name: "ink" })).toBeChecked()
+    await page.keyboard.press("Escape")
+    const chart = page.locator("auto-visualizer")
+    await expect(chart).toHaveJSProperty("preset", "ink")
+    // The machine stays where it was.
+    await expect(page.getByRole("group", { name: "cart", exact: true })).toHaveAttribute("aria-current", "true")
+
+    await visualizer.pick("Export", "Copy embed")
+    await expect(visualizer.notifications.getByText("Embed copied")).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(' preset="ink"')
+    for (const kind of ["SVG image", "Animated SVG"])
+      expect((await visualizer.saveAs("Export", kind)).text).toMatch(/--sc-active:#(c2410c|fb923c)/)
+    const link = await visualizer.copyShareLink()
+
+    await page.reload()
+    await expect(chart).toHaveJSProperty("preset", "ink")
+
+    const other = await browser.newContext()
+    const fresh = await other.newPage()
+    await fresh.goto(link)
+    await fresh.getByRole("button", { name: "Run this code" }).click()
+    await expect(fresh.locator("auto-visualizer")).toHaveJSProperty("preset", "ink")
+    await other.close()
+  })
+
+  test("a Pine share link overrides the reader's saved look for that visit", async ({ visualizer, page, context }) => {
+    await visualizer.goto()
+    const chooseLook = async (name: string) => {
+      await page.getByRole("button", { name: "Look", exact: true }).click()
+      await page.getByRole("menuitemradio", { name, exact: true }).click()
+      await page.keyboard.press("Escape")
+    }
+    await chooseLook("pine")
+    const link = await visualizer.copyShareLink()
+    await chooseLook("ink")
+
+    const reader = await context.newPage()
+    await reader.goto(link)
+    await reader.getByRole("button", { name: "Look", exact: true }).click()
+    await expect(reader.getByRole("menuitemradio", { name: "pine", exact: true })).toBeChecked()
+    await reader.goto(new URL("/play", link).href)
+    await reader.getByRole("button", { name: "Look", exact: true }).click()
+    await expect(reader.getByRole("menuitemradio", { name: "ink", exact: true })).toBeChecked()
+  })
+
+  test("the start arrow stops outside the dashes around a selected state", async ({ visualizer, page }) => {
+    await visualizer.goto()
+    await page.getByRole("group", { name: "idle", exact: true }).click()
+    const gap = () =>
+      page.getByLabel("initial state").evaluate((arrow) => {
+        const state = arrow.closest(".react-flow__node")
+        const tip = arrow.querySelector("path:last-child")
+        if (!(state instanceof HTMLElement) || tip === null) return undefined
+        const box = state.getBoundingClientRect()
+        return ((box.left - tip.getBoundingClientRect().right) * state.offsetWidth) / box.width
+      })
+    await expect.poll(gap).toBeGreaterThanOrEqual(7.9)
+  })
+
   test("the copied walkthrough replays with the input from the shared session", async ({ visualizer, page }) => {
     const session = {
       code: `import { createMachine } from "xstate"

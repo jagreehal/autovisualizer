@@ -21,7 +21,8 @@ const KIND = {
 function transition(edge: StateGraphEdge, name: (id: string) => string, restarts: boolean) {
   const when = edge.guard === undefined ? "" : ` when ${edge.guard}`
   const to = restarts ? "starts it again" : edge.source === edge.target ? "stays here" : `goes to ${name(edge.target)}`
-  return `${eventName(edge)}${when} ${to}`
+  const about = edge.description === undefined ? "" : ` (${edge.description})`
+  return `${eventName(edge)}${about}${when} ${to}`
 }
 
 /** The innermost of the `active` states, read from the machine: a state's id needn't start with its parent's. */

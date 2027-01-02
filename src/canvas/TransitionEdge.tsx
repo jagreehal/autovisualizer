@@ -5,6 +5,7 @@ import { use } from "react"
 import { cn } from "@/lib/utils"
 
 import { branchName, eventName, guardLabel, shorten } from "./geometry"
+import { markReach } from "./figure"
 import { SIZE } from "./layout"
 import { CHANGE_COLOR, CanvasContext, dimmed } from "./canvas-context"
 
@@ -72,9 +73,10 @@ function PillIcon({ edge, sendable }: { readonly edge: StateGraphEdge; readonly 
 }
 
 export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) {
-  const { active, selected, enabled, send, tool, counts, taken, changes, fired, route, focus } = use(CanvasContext)
+  const { active, selected, enabled, send, tool, counts, taken, changes, colors, fired, route, focus } =
+    use(CanvasContext)
   if (data === undefined) return null
-  const { edge, points, rings, label } = data
+  const { edge, points, rings, apart, label } = data
   const change = changes.get(edge.id)
   const live = active.has(edge.source)
   const count = counts.get(edge.id)
@@ -86,11 +88,16 @@ export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) 
   // Under the pointer, a state's own transitions are at full strength and the rest step right back.
   const isDimmed = focus === undefined ? active.size > 0 && !live && !isTaken && !onRoute : unrelated
   const canSend = tool === "simulate" && live && edge.eventJson !== undefined && enabled.has(edge.eventJson)
-  // An active or selected state is marked around its outline: the line stops at the mark.
-  const marked = (id: string) => active.has(id) || selected === id
-  const path = roundedPath(
-    shorten(points, marked(edge.source) ? rings.source : 0, marked(edge.target) ? rings.target : 0)
-  )
+  // An active or selected state is marked around its outline: the line stops at the outermost mark.
+  const reach = (end: "source" | "target") => {
+    const state = edge[end]
+    return markReach(rings[end], {
+      active: active.has(state),
+      selected: selected === state,
+      apart: apart[end] || changes.has(state) || colors.has(state)
+    })
+  }
+  const path = roundedPath(shorten(points, reach("source"), reach("target")))
   return (
     <g className={unrelated ? "opacity-30" : isDimmed ? dimmed : undefined}>
       {/* The casing: a canvas-coloured band under the line, so lines read where they cross. */}
@@ -154,7 +161,7 @@ export function TransitionEdgeView({ id, data }: EdgeProps<TransitionFlowEdge>) 
             edge.inferred && "border-dashed",
             // Sendable now: filled with the accent.
             canSend &&
-              "cursor-pointer border-sc-active bg-sc-active text-sc-active-fg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sc-active"
+              "cursor-pointer border-sc-active bg-sc-active text-sc-active-fg forced-color-adjust-none hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sc-active"
           )}
           style={{
             ...(change === undefined || canSend ? undefined : { borderColor: CHANGE_COLOR[change], borderWidth: 2 }),

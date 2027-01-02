@@ -154,7 +154,8 @@ async function expectReadable(page: Page) {
   // Faded in, not part way.
   await expect(chart("plain").getByRole("dialog")).toHaveCSS("opacity", "1")
   await page.waitForFunction(() => document.getAnimations().length === 0)
-  expect(await failing(chart("plain")), "the key open").toEqual([])
+  // Once the last tooltip has faded out.
+  await expect.poll(() => failing(chart("plain")), "the key open").toEqual([])
   await page.keyboard.press("Escape")
   await expect(chart("plain").getByRole("dialog")).toBeHidden()
   await chart("plain")
@@ -162,7 +163,7 @@ async function expectReadable(page: Page) {
     .click()
   await expect(chart("plain").getByRole("dialog")).toHaveCSS("opacity", "1")
   await page.waitForFunction(() => document.getAnimations().length === 0)
-  expect(await failing(chart("plain")), "the paths open").toEqual([])
+  await expect.poll(() => failing(chart("plain")), "the paths open").toEqual([])
 }
 
 test.describe("contrast", () => {

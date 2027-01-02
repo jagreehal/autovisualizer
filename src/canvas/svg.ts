@@ -167,7 +167,7 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
           : "var(--sc-node-border)"
     const color = tone && !wash ? `var(--sc-${tone}-fg)` : "var(--sc-node-fg)"
     const figure = figureOf(state.tags)
-    // The active mark, shown in the frames the state is active: the outline stroked wide behind the state, then its gap.
+    // The active mark, shown in the frames the state is active: the outline stroked wide behind the state.
     const isActive = (frame: Frame) => frame.active.includes(state.id)
     const outline =
       figure === undefined ? `<rect ${box} rx="${n(radius)}"` : `<path d="${outlinePath(figure, at.x, at.y, w, h)}"`
@@ -175,8 +175,13 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
     if (ring !== undefined) {
       states.push(
         `<g class="${ring}" fill="none" stroke-linejoin="round">`,
-        `${outline} stroke="var(--sc-active)" stroke-width="${2 * (RING.gap + RING.width)}"/>`,
-        `${outline} stroke="var(--sc-canvas)" stroke-width="${2 * RING.gap}"/>`,
+        // Measured from the outside of the state's own line, half of which lies outside its box here.
+        ...(wash === undefined && tone === undefined && change === undefined
+          ? [`${outline} stroke="var(--sc-active)" stroke-width="${n(2 * RING.width + lineWidth)}"/>`]
+          : [
+              `${outline} stroke="var(--sc-active)" stroke-width="${n(2 * RING.reach + lineWidth)}"/>`,
+              `${outline} stroke="var(--sc-canvas)" stroke-width="${n(2 * RING.gap + lineWidth)}"/>`
+            ]),
         `</g>`
       )
       during(ring, isActive)
@@ -219,19 +224,17 @@ export function toSvg(laidout: Laidout, frames: ReadonlyArray<Frame>, options: S
 
   for (const flow of laidout.edges) {
     if (flow.data === undefined) continue
-    const { edge, points, rings, label } = flow.data
+    const { edge, points, rings, apart, label } = flow.data
     const change = changeOf(edge.id)
     const ink = `var(--sc-${change ?? "edge"})`
     const dash = edge.inferred || change === "removed" ? ` stroke-dasharray="6 5"` : ""
     // The line stops at an active state's ring, so it is drawn once for each length the frames need.
-    const routeIn = (frame: Frame) =>
-      path(
-        shorten(
-          points,
-          frame.active.includes(edge.source) ? rings.source : 0,
-          frame.active.includes(edge.target) ? rings.target : 0
-        )
-      )
+    const reach = (end: "source" | "target", frame: Frame) => {
+      if (!frame.active.includes(edge[end])) return 0
+      const ring = apart[end] || changeOf(edge[end]) !== undefined ? RING.reach : RING.width
+      return (rings[end] * (ring + lineWidth / 2)) / RING.width
+    }
+    const routeIn = (frame: Frame) => path(shorten(points, reach("source", frame), reach("target", frame)))
     const routes = [...new Set(frames.map(routeIn))]
     for (const d of routes) {
       const line = [
