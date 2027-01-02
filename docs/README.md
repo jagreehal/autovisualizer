@@ -16,7 +16,7 @@ Start here if you have not used it before.
 - [Docs sites](docs-sites.md): recipes for Docusaurus, VitePress, Astro Starlight and MkDocs Material.
 - [READMEs, issues and pull requests](readme-and-prs.md): SVG images where scripts don't run.
 - [Review machine changes in pull requests](action.md): the GitHub Action, its inputs and outputs, and the command line.
-- [Agents](agents.md): WebMCP tools on a page, and the MCP app.
+- [Agents](agents.md): connect the MCP server, install the skills, and offer a chart through WebMCP.
 - [The playground](playground.md): pasting a machine, sharing and exports.
 
 ## Reference

@@ -95,7 +95,7 @@ To try a machine without a page, paste it into [the playground](https://auto-vis
 - [Use it in a docs site](docs/docs-sites.md): recipes for Docusaurus, VitePress, Starlight and MkDocs Material.
 - [Put charts in READMEs, issues and pull requests](docs/readme-and-prs.md): SVG images where scripts don't run.
 - [Review machine changes in pull requests](docs/action.md): a GitHub Action that comments with a before → after statechart.
-- [Hand a chart to an agent](docs/agents.md): WebMCP tools on a page, and an MCP app for conversations.
+- [Hand a chart to an agent](docs/agents.md): an MCP server for chats, skills for coding agents, and WebMCP tools on a page.
 - [Use the playground](docs/playground.md): paste a machine, share links and exports.
 
 Also:
@@ -121,9 +121,26 @@ Tested in Chromium, with the element and phone tests in Firefox and WebKit too: 
 
 The embed needs a browser with ES modules, shadow DOM, CSS `light-dark()` and relative colour syntax.
 
-## Agent skills
+## Use it with your assistant
 
-`skills/` holds agent skills: `embed-statechart` writes `<auto-visualizer>` embeds, and `statechart-review` sets up the pull-request action.
+**[Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Autovisualizer&connectorUrl=https%3A%2F%2Fauto-visualizer.vercel.app%2Fmcp)** · [Cursor, VS Code and more](docs/agents.md#connect-the-mcp-server)
+
+Ask for a statechart, and a chat that shows MCP Apps draws it there, to step through. A terminal gets it in words. It needs no account:
+
+```bash
+# Claude Code
+claude mcp add --transport http --scope user autovisualizer https://auto-visualizer.vercel.app/mcp
+
+# Codex
+codex mcp add autovisualizer --url https://auto-visualizer.vercel.app/mcp
+```
+
+Two [agent skills](skills) teach a coding agent to use it in your code. `embed-statechart` writes `<auto-visualizer>` embeds, and `statechart-review` sets up the pull-request action:
+
+```bash
+npx skills add jagreehal/autovisualizer                            # both, or pick from the list
+npx skills add jagreehal/autovisualizer --skill embed-statechart   # one
+```
 
 The docs are also listed for language models in [`llms.txt`](public/llms.txt).
 

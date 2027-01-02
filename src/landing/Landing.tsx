@@ -1,7 +1,9 @@
 import { useNavigate } from "@tanstack/react-router"
-import { CheckIcon, CopyIcon, MoonIcon, SunIcon } from "lucide-react"
+import { MoonIcon, SunIcon } from "lucide-react"
 import { createElement, useEffect, useRef, useState } from "react"
 
+import { Connect } from "@/components/Connect"
+import { Snippet } from "@/components/Snippet"
 import { cn } from "@/lib/utils"
 
 import { PRESETS, SIGNUP, SIGNUP_BEFORE, SIGNUP_STORY } from "./machines"
@@ -74,30 +76,6 @@ function Chart({ id, scheme, height, definition, preset, base, walkthrough, capt
         <script type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(definition) }} />
       )}
     </>
-  )
-}
-
-function Snippet({ code, label }: { readonly code: string; readonly label: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () =>
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    })
-  return (
-    <div className="relative max-w-3xl rounded-xl border bg-card">
-      <pre className="p-4 pr-12 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap text-card-foreground">
-        <code>{code}</code>
-      </pre>
-      <button
-        type="button"
-        aria-label={copied ? "Copied" : `Copy ${label}`}
-        onClick={copy}
-        className="absolute top-2.5 right-2.5 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-      >
-        {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-      </button>
-    </div>
   )
 }
 
@@ -243,7 +221,7 @@ export function Landing() {
           title="In a conversation, and for agents"
           lead="The app is an MCP server: a model hands it a machine and the chart is drawn in the conversation, where the reader steps through it. On a page, a chart with the tools attribute offers itself to the browser's agent through WebMCP, to read and to step."
         >
-          <Snippet code="https://auto-visualizer.vercel.app/mcp" label="the MCP address" />
+          <Connect />
         </Place>
 
         <Place

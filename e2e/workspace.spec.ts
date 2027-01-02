@@ -276,6 +276,25 @@ export const linked = createMachine({ id: "linked", initial: "a", states: { a: {
     await expect(visualizer.summary).toContainText("machine: checkout")
   })
 
+  test("what is typed while a chart loads stays, drawn or not, and survives a reload", async ({ visualizer, page }) => {
+    let load = () => {}
+    const held = new Promise<void>((resolve) => (load = resolve))
+    await page.route(/\/assets\/worker-.*\.js/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto("/play")
+    const unfinished = "createMachine({ id: "
+    await visualizer.paste(unfinished)
+    load()
+    await visualizer.assertLoaded()
+    const box = visualizer.code.getByRole("textbox")
+    await expect(box).toHaveValue(unfinished)
+    // One that can't be drawn opens the box again, to finish it.
+    await page.reload()
+    await expect(box).toHaveValue(unfinished)
+  })
+
   test("the theme choice persists across reloads", async ({ visualizer, page }) => {
     await page.emulateMedia({ colorScheme: "dark" })
     await visualizer.goto()

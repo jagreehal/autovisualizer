@@ -1,6 +1,49 @@
-# Agents: WebMCP and the MCP app
+# Agents: the MCP server, skills and WebMCP
 
-Two ways to hand a chart to a model: as tools a browser's agent can call on your page, and as an MCP app that draws the chart in a conversation.
+Three ways to use a chart with a model: an MCP server that draws it in a conversation, skills that teach a coding agent to add charts to your code, and tools a browser's agent can call on your page.
+
+## Connect the MCP server
+
+Every client uses the same address, and it needs no account:
+
+```text
+https://auto-visualizer.vercel.app/mcp
+```
+
+- **Claude**, on the web, desktop and phone: [open the connector form](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Autovisualizer&connectorUrl=https%3A%2F%2Fauto-visualizer.vercel.app%2Fmcp), which has the name and address filled in, and select **Add**. If it asks how to sign in, choose **No sign-in**. In a chat, turn it on under **+**, **Connectors**. On a Team or Enterprise plan, an owner adds it first.
+- **Claude Code**: `claude mcp add --transport http --scope user autovisualizer https://auto-visualizer.vercel.app/mcp`
+- **Codex**: `codex mcp add autovisualizer --url https://auto-visualizer.vercel.app/mcp`
+- **Cursor**: add this to `.cursor/mcp.json` in your project, or `~/.cursor/mcp.json` for all of them:
+
+  ```json
+  { "mcpServers": { "autovisualizer": { "url": "https://auto-visualizer.vercel.app/mcp" } } }
+  ```
+
+- **VS Code**: run **MCP: Add Server** from the Command Palette, choose **HTTP** and paste the address.
+
+Then ask for a chart:
+
+- *Show me a statechart of a checkout with payment retries.*
+- *Draw the state machine in this file, and walk me through a failed payment.*
+- *Show what changed between these two versions of the machine.*
+
+A client that shows MCP Apps draws the chart. Others, such as a terminal, get the machine in words: its states, transitions and any state nothing leads to, without what changed between versions. What the model sends is the machine as data, and [the tool](#in-a-conversation-as-an-mcp-app) runs no code from it.
+
+## Install the skills
+
+A skill teaches a coding agent how to do one job in your repository:
+
+```bash
+npx skills add jagreehal/autovisualizer                            # both, or pick from the list
+npx skills add jagreehal/autovisualizer --skill statechart-review  # one
+```
+
+| Skill | Ask for |
+| --- | --- |
+| `embed-statechart` | *Add a statechart of the checkout machine to our docs, with a walkthrough.* |
+| `statechart-review` | *Show how our state machines change in each pull request.* |
+
+The skills are copied into your project. Run the command again to update them.
 
 ## For the browser's agent, with WebMCP
 
@@ -31,7 +74,7 @@ Both tools mark their output as untrusted. Machine ids, event names and context 
 
 The app is also an MCP server, built with [mcp-use](https://mcp-use.com) and served by the app itself at `/mcp`. Its one tool, `show-statechart`, takes a machine as XState MachineJSON and answers with the chart, drawn in the conversation by hosts that show MCP Apps (ChatGPT, Claude), where the reader steps through it. The model gets back what the chart found: the states, the transitions, and any state nothing leads to.
 
-The hosted endpoint is `https://auto-visualizer.vercel.app/mcp`. To run it locally:
+[Connect the MCP server](#connect-the-mcp-server) has the hosted address. To run it locally:
 
 ```bash
 pnpm dev                                   # the app, and its MCP endpoint at http://localhost:3000/mcp
